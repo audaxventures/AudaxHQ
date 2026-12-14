@@ -247,6 +247,19 @@ export async function updateInvoiceAgingThresholds(formData: FormData): Promise<
   return { error: null };
 }
 
+/** Settings → Invoicing: how many days a work item can sit in Ready to invoice before it's flagged. */
+export async function updateReadyToInvoiceNudgeDays(formData: FormData): Promise<ActionResult> {
+  const user = await requireOwner();
+  const days = Number(formData.get("nudgeDays"));
+  if (!Number.isInteger(days) || days < 1 || days > 90) {
+    return { error: "Enter a whole number of days between 1 and 90." };
+  }
+  await businesses.updateReadyToInvoiceNudgeDays(user.businessId, days);
+  // The threshold shows up on the Billing page, every client's Billing tab and the dashboard.
+  revalidatePath("/", "layout");
+  return { error: null };
+}
+
 export async function changePasscode(formData: FormData): Promise<ActionResult> {
   const user = await requireOwner();
   const currentPasscode = String(formData.get("currentPasscode") ?? "");

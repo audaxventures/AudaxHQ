@@ -552,6 +552,8 @@ export interface Business {
   logoUrl: string | null;
   invoiceAgingUnderDays: number;
   invoiceAgingOverDays: number;
+  /** Days a work item can sit in Ready to invoice before it's flagged (Settings → Invoicing, migration 057). */
+  readyToInvoiceNudgeDays: number;
   /** Set by the platform admin portal — a suspended workspace's owner and team can no longer log in, but its data is untouched. Null means active. */
   suspendedAt: string | null;
   /** Set once the owner dismisses the first-login welcome popup — null means it hasn't been shown/dismissed yet. */
@@ -699,7 +701,7 @@ export function isBilledStatus(status: InvoiceStatus): boolean {
   return status === "INVOICED" || status === "PAID";
 }
 
-/** A work item sitting in Ready to invoice for at least this many days gets flagged (Billing page, dashboard, Daily Brief). */
+/** Default for Business.readyToInvoiceNudgeDays — a work item sitting in Ready to invoice this long gets flagged (Billing page, dashboard). Each workspace can change it in Settings → Invoicing. */
 export const READY_TO_INVOICE_NUDGE_DAYS = 7;
 
 /** Whole days from `since` (a timestamp or date) to `today` (YYYY-MM-DD, already in the business's timezone). Never negative. */

@@ -37,7 +37,13 @@ export default async function DashboardPage() {
   const isOwner = user.role === "OWNER";
   const accessibleClientIds = await accessibleClientIdsFor(user);
   const selfAssigneeId = user.role === "TEAM_MEMBER" ? user.teamMember.id : null;
-  const data = await getDashboardData(user.businessId, isOwner, accessibleClientIds, selfAssigneeId);
+  const data = await getDashboardData(
+    user.businessId,
+    isOwner,
+    accessibleClientIds,
+    selfAssigneeId,
+    user.business.readyToInvoiceNudgeDays
+  );
 
   // Greet whoever's actually signed in, not always the business owner —
   // business.ownerName is the workspace-level operator name, only correct

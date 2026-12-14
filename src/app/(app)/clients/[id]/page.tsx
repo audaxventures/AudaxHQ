@@ -189,6 +189,7 @@ export default async function ClientDetailPage({
                   defaultHourlyRate={client.hourlyRate}
                   timeEntries={workItemTimeEntries}
                   today={today}
+                  nudgeDays={user.business.readyToInvoiceNudgeDays}
                   description={
                     client.type === "RECURRING"
                       ? "Each month's retainer is added automatically. Add hourly or project work any time, then mark it Ready to invoice when it's time to bill."

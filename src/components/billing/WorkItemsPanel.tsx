@@ -48,6 +48,7 @@ export function WorkItemsPanel({
   description,
   timeEntries,
   today,
+  nudgeDays,
 }: {
   clientId: string;
   items: Invoice[];
@@ -56,6 +57,8 @@ export function WorkItemsPanel({
   /** Time logged against this client's work items. */
   timeEntries: WorkItemTimeEntry[];
   today: string;
+  /** Ready-to-invoice reminder threshold, in days (Settings → Invoicing). */
+  nudgeDays: number;
 }) {
   const [filter, setFilter] = useState<Filter>("open");
   const [adding, setAdding] = useState(false);
@@ -132,6 +135,7 @@ export function WorkItemsPanel({
               defaultHourlyRate={defaultHourlyRate}
               timeEntries={timeEntries.filter((e) => e.workItemId === item.id)}
               today={today}
+              nudgeDays={nudgeDays}
             />
           ))
         )}

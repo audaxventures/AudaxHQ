@@ -188,6 +188,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                       defaultHourlyRate={group.clientHourlyRate}
                       timeEntries={timeEntries.filter((e) => e.workItemId === item.id)}
                       today={today}
+                      nudgeDays={user.business.readyToInvoiceNudgeDays}
                     />
                   ))}
                 </div>

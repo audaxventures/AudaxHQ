@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { sql } from "@/lib/db";
 import { supabase, BUSINESS_ASSETS_BUCKET } from "@/lib/storage";
 import { todayInTimezone } from "@/lib/timezone";
+import { READY_TO_INVOICE_NUDGE_DAYS } from "@/lib/types";
 import type { Business, BillingInterval, SubscriptionStatus } from "@/lib/types";
 
 function mapBusiness(row: Record<string, unknown>): Business {
@@ -16,6 +17,7 @@ function mapBusiness(row: Record<string, unknown>): Business {
     logoUrl: logoPath ? supabase.storage.from(BUSINESS_ASSETS_BUCKET).getPublicUrl(logoPath).data.publicUrl : null,
     invoiceAgingUnderDays: Number(row.invoice_aging_under_days),
     invoiceAgingOverDays: Number(row.invoice_aging_over_days),
+    readyToInvoiceNudgeDays: Number(row.ready_to_invoice_nudge_days ?? READY_TO_INVOICE_NUDGE_DAYS),
     suspendedAt: row.suspended_at as string | null,
     onboardingDismissedAt: row.onboarding_dismissed_at as string | null,
     tier: row.tier as Business["tier"],
@@ -282,6 +284,13 @@ export async function setBusinessLogoPath(businessId: string, path: string | nul
 export async function updateInvoiceAgingThresholds(businessId: string, underDays: number, overDays: number): Promise<void> {
   await sql`
     update businesses set invoice_aging_under_days = ${underDays}, invoice_aging_over_days = ${overDays}, updated_at = now()
+    where id = ${businessId}
+  `;
+}
+
+export async function updateReadyToInvoiceNudgeDays(businessId: string, days: number): Promise<void> {
+  await sql`
+    update businesses set ready_to_invoice_nudge_days = ${days}, updated_at = now()
     where id = ${businessId}
   `;
 }
