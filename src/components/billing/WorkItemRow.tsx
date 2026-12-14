@@ -56,7 +56,7 @@ export function WorkItemStatusSelect({ clientId, item }: { clientId: string; ite
         });
       }}
       className={cn(
-        "cursor-pointer appearance-none rounded-full border px-3 py-1 pr-7 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-burnt-100 disabled:opacity-60",
+        "cursor-pointer appearance-none rounded-full border px-4 py-1 text-center [text-align-last:center] text-xs leading-5 font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-burnt-100 disabled:opacity-60",
         "bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 20 20%22 fill=%22%2355637a%22><path fill-rule=%22evenodd%22 d=%22M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.24 4.5a.75.75 0 01-1.08 0l-4.24-4.5a.75.75 0 01.02-1.06z%22 clip-rule=%22evenodd%22/></svg>')] bg-no-repeat bg-[right_0.45rem_center] bg-[length:0.85rem]",
         STATUS_PILL_CLASSES[status]
       )}
