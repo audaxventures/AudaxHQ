@@ -76,6 +76,11 @@ export function mapInvoice(row: Record<string, unknown>): Invoice {
     timeEntryCount: Number(row.time_entry_count ?? 0),
     invoicedDate: row.invoiced_date as string | null,
     paidDate: row.paid_date as string | null,
+    quoteSentDate: (row.quote_sent_date as string | null) ?? null,
+    quoteValidUntil: (row.quote_valid_until as string | null) ?? null,
+    quoteDecidedDate: (row.quote_decided_date as string | null) ?? null,
+    quotedAmount: (row.quoted_amount as string | null) ?? null,
+    quotedHours: (row.quoted_hours as string | null) ?? null,
     periodMonth: row.period_month as number | null,
     periodYear: row.period_year as number | null,
     workTypeId: row.work_type_id as string | null,
@@ -109,8 +114,8 @@ export async function listClients(
     left join (
       select
         client_id,
-        count(*) filter (where status <> 'PAID') as unpaid_count,
-        count(*) as total_count
+        count(*) filter (where status in ('NOT_INVOICED', 'READY_TO_INVOICE', 'INVOICED')) as unpaid_count,
+        count(*) filter (where not starts_with(status::text, 'QUOTE_')) as total_count
       from invoices
       where business_id = ${businessId}
       group by client_id
@@ -336,6 +341,9 @@ export interface InvoiceInput {
   status: InvoiceStatus;
   invoicedDate: string | null;
   paidDate: string | null;
+  /** Quotes only — the caller fills in today for a sent quote with no date, and clears it for a draft. */
+  quoteSentDate?: string | null;
+  quoteValidUntil?: string | null;
   /** Only read by addInvoice — see mapInvoice's field comment on why updateInvoice never touches these. */
   workTypeId?: string | null;
   workTypeOther?: string | null;
@@ -343,11 +351,14 @@ export interface InvoiceInput {
 
 export async function addInvoice(clientId: string, businessId: string, input: InvoiceInput): Promise<{ id: string }> {
   const rows = await sql`
-    insert into invoices (client_id, business_id, label, amount, invoice_type, hours, hourly_rate, estimated_hours, description, invoice_ref, status, status_changed_at, invoiced_date, paid_date, work_type_id, work_type_other)
+    insert into invoices (client_id, business_id, label, amount, invoice_type, hours, hourly_rate, estimated_hours, description, invoice_ref, status, status_changed_at, invoiced_date, paid_date, quote_sent_date, quote_valid_until, quote_decided_date, work_type_id, work_type_other)
     values (
       ${clientId}, ${businessId}, ${input.label}, ${input.amount},
       ${input.invoiceType}, ${input.hours}, ${input.hourlyRate}, ${input.estimatedHours}, ${input.description},
-      ${input.invoiceRef}, ${input.status}, now(), ${input.invoicedDate}, ${input.paidDate}, ${input.workTypeId ?? null}, ${input.workTypeOther ?? null}
+      ${input.invoiceRef}, ${input.status}, now(), ${input.invoicedDate}, ${input.paidDate},
+      ${input.quoteSentDate ?? null}, ${input.quoteValidUntil ?? null},
+      null,
+      ${input.workTypeId ?? null}, ${input.workTypeOther ?? null}
     )
     returning id
   `;
@@ -361,9 +372,30 @@ export async function addInvoice(clientId: string, businessId: string, input: In
  * if the client's work type later changes. The edit form has no work-type
  * field, so there's nothing in `input` to write here anyway.
  */
-export async function updateInvoice(id: string, businessId: string, input: InvoiceInput): Promise<void> {
+export async function updateInvoice(id: string, businessId: string, input: InvoiceInput, today: string): Promise<void> {
+  // What the quote is worth, as edited — snapshotted if this edit accepts it.
+  const quoted =
+    input.invoiceType === "HOURLY" ? (input.estimatedHours ?? 0) * (input.hourlyRate ?? 0) : input.amount;
   await sql`
     update invoices set
+      quote_sent_date = ${input.quoteSentDate ?? null},
+      quote_valid_until = ${input.quoteValidUntil ?? null},
+      quote_decided_date = case
+        when ${input.status}::text in ('QUOTE_DRAFT', 'QUOTE_SENT') then null
+        when status::text = ${input.status} then quote_decided_date
+        when ${input.status}::text in ('QUOTE_DECLINED', 'QUOTE_EXPIRED') or starts_with(status::text, 'QUOTE_') then ${today}::date
+        else quote_decided_date
+      end,
+      quoted_amount = case
+        when starts_with(${input.status}::text, 'QUOTE_') then null
+        when starts_with(status::text, 'QUOTE_') then ${quoted}
+        else quoted_amount
+      end,
+      quoted_hours = case
+        when starts_with(${input.status}::text, 'QUOTE_') then null
+        when starts_with(status::text, 'QUOTE_') then ${input.estimatedHours}
+        else quoted_hours
+      end,
       label = ${input.label},
       amount = ${input.amount},
       invoice_type = ${input.invoiceType},
@@ -419,8 +451,34 @@ export async function markInvoicePaid(id: string, businessId: string, today: str
  *   PAID back to INVOICED clears paid_date.
  */
 export async function setInvoiceStatus(id: string, businessId: string, status: InvoiceStatus, today: string): Promise<void> {
+  // Quotes: sending stamps the sent date; a decision (accept / decline /
+  // expire) stamps the decided date; accepting — moving from a quote status
+  // to a work status — snapshots what was quoted; moving back to a quote
+  // clears the snapshot.
   await sql`
     update invoices set
+      quote_sent_date = case
+        when ${status}::text = 'QUOTE_DRAFT' then null
+        when ${status}::text = 'QUOTE_SENT' then coalesce(quote_sent_date, ${today}::date)
+        else quote_sent_date
+      end,
+      quote_decided_date = case
+        when ${status}::text in ('QUOTE_DRAFT', 'QUOTE_SENT') then null
+        when status::text = ${status} then quote_decided_date
+        when ${status}::text in ('QUOTE_DECLINED', 'QUOTE_EXPIRED') or starts_with(status::text, 'QUOTE_') then ${today}::date
+        else quote_decided_date
+      end,
+      quoted_amount = case
+        when starts_with(${status}::text, 'QUOTE_') then null
+        when starts_with(status::text, 'QUOTE_') then
+          case when invoice_type = 'HOURLY' then coalesce(estimated_hours, 0) * coalesce(hourly_rate, 0) else amount end
+        else quoted_amount
+      end,
+      quoted_hours = case
+        when starts_with(${status}::text, 'QUOTE_') then null
+        when starts_with(status::text, 'QUOTE_') then estimated_hours
+        else quoted_hours
+      end,
       status_changed_at = case when status::text = ${status} then status_changed_at else now() end,
       status = ${status},
       invoiced_date = case

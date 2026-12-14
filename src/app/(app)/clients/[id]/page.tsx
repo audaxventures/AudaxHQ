@@ -36,7 +36,7 @@ import { UnbilledHoursPanel } from "@/components/tracker/UnbilledHoursPanel";
 import { ScopedTaskList } from "@/components/ScopedTaskList";
 import { NotesLog } from "@/components/NotesLog";
 import { formatCurrency, isDateInRange } from "@/lib/format";
-import { isBilledStatus } from "@/lib/types";
+import { isBilledStatus, quoteValue } from "@/lib/types";
 import { listWorkTypes } from "@/lib/data/workTypes";
 import { getBusinessToday } from "@/lib/data/businesses";
 import { Button } from "@/components/ui/Button";
@@ -109,6 +109,8 @@ export default async function ClientDetailPage({
   const inProgressTotal = client.invoices
     .filter((i) => i.status === "NOT_INVOICED")
     .reduce((sum, i) => sum + Number(i.amount), 0);
+  const openQuotes = client.invoices.filter((i) => i.status === "QUOTE_DRAFT" || i.status === "QUOTE_SENT");
+  const openQuoteTotal = openQuotes.reduce((sum, i) => sum + quoteValue(i), 0);
 
   const clientSectionTabs: SectionTab[] = [
     {
@@ -180,7 +182,9 @@ export default async function ClientDetailPage({
             label: "Billing",
             icon: <DollarSign size={15} />,
             color: "gold" as const,
-            count: client.invoices.filter((i) => i.status === "NOT_INVOICED" || i.status === "READY_TO_INVOICE").length,
+            count:
+              client.invoices.filter((i) => i.status === "NOT_INVOICED" || i.status === "READY_TO_INVOICE").length +
+              openQuotes.length,
             content: (
               <div className="space-y-5">
                 <WorkItemsPanel
@@ -190,10 +194,11 @@ export default async function ClientDetailPage({
                   timeEntries={workItemTimeEntries}
                   today={today}
                   nudgeDays={user.business.readyToInvoiceNudgeDays}
+                  quoteFollowUpDays={user.business.quoteFollowUpDays}
                   description={
                     client.type === "RECURRING"
-                      ? "Each month's retainer is added automatically. Add hourly or project work any time, then mark it Ready to invoice when it's time to bill."
-                      : "Track each piece of billable work, then mark it Ready to invoice when it's time to bill."
+                      ? "Each month's retainer is added automatically. Add hourly or project work any time, then mark it Ready to invoice when it's time to bill. Quotes you've sent move into billable work when accepted."
+                      : "Track each piece of billable work, then mark it Ready to invoice when it's time to bill. Quotes you've sent move into billable work when accepted."
                   }
                 />
                 {unbilledEntries.length > 0 && (
@@ -310,6 +315,15 @@ export default async function ClientDetailPage({
                   <p className="text-xs font-medium uppercase tracking-wide text-navy-500">In progress</p>
                   <p className="font-heading text-xl text-navy-900 mt-0.5">{formatCurrency(inProgressTotal)}</p>
                 </div>
+                {openQuotes.length > 0 && (
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide text-navy-500">Open quotes</p>
+                    <p className="font-heading text-xl text-navy-900 mt-0.5">{formatCurrency(openQuoteTotal)}</p>
+                    <p className="text-xs text-navy-400">
+                      {openQuotes.length} {openQuotes.length === 1 ? "quote" : "quotes"}
+                    </p>
+                  </div>
+                )}
               </div>
             </Card>
           )}

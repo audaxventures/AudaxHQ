@@ -42,7 +42,8 @@ export default async function DashboardPage() {
     isOwner,
     accessibleClientIds,
     selfAssigneeId,
-    user.business.readyToInvoiceNudgeDays
+    user.business.readyToInvoiceNudgeDays,
+    user.business.quoteFollowUpDays
   );
 
   // Greet whoever's actually signed in, not always the business owner —

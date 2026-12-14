@@ -65,7 +65,13 @@ export interface BillingSummary {
   /** Total $ of work still In progress (what's been logged so far for hourly items, the agreed fee for project items). */
   inProgressTotal: number;
   inProgressCount: number;
+  /** Total value of quotes still open (Draft + Sent) — fee for project quotes, estimated hours × rate for hourly ones. */
+  openQuoteTotal: number;
+  openQuoteCount: number;
+  /** Sent quotes waiting on an answer. */
+  sentQuoteCount: number;
 }
+
 
 export async function getBillingSummary(businessId: string): Promise<BillingSummary> {
   const rows = await sql`
@@ -74,7 +80,12 @@ export async function getBillingSummary(businessId: string): Promise<BillingSumm
       count(*) filter (where status = 'READY_TO_INVOICE')::int as ready_count,
       count(distinct client_id) filter (where status = 'READY_TO_INVOICE')::int as ready_client_count,
       coalesce(sum(amount) filter (where status = 'NOT_INVOICED'), 0) as in_progress_total,
-      count(*) filter (where status = 'NOT_INVOICED')::int as in_progress_count
+      count(*) filter (where status = 'NOT_INVOICED')::int as in_progress_count,
+      coalesce(sum(
+        case when invoice_type = 'HOURLY' then coalesce(estimated_hours, 0) * coalesce(hourly_rate, 0) else amount end
+      ) filter (where status in ('QUOTE_DRAFT', 'QUOTE_SENT')), 0) as open_quote_total,
+      count(*) filter (where status in ('QUOTE_DRAFT', 'QUOTE_SENT'))::int as open_quote_count,
+      count(*) filter (where status = 'QUOTE_SENT')::int as sent_quote_count
     from invoices
     where business_id = ${businessId}
   `;
@@ -85,6 +96,9 @@ export async function getBillingSummary(businessId: string): Promise<BillingSumm
     readyClientCount: Number(row.ready_client_count),
     inProgressTotal: Number(row.in_progress_total),
     inProgressCount: Number(row.in_progress_count),
+    openQuoteTotal: Number(row.open_quote_total),
+    openQuoteCount: Number(row.open_quote_count),
+    sentQuoteCount: Number(row.sent_quote_count),
   };
 }
 
@@ -213,6 +227,53 @@ export async function listStaleReadyItems(businessId: string, today: string, min
       label: row.label as string,
       amount: Number(row.amount),
       daysReady: Number(row.days_ready),
+    };
+  });
+}
+
+export interface StaleQuote {
+  id: string;
+  clientId: string;
+  clientName: string;
+  label: string;
+  /** What the quote is worth (see quoteValue). */
+  value: number;
+  daysSent: number;
+  /** The quote's valid-until date has passed. */
+  pastValidUntil: boolean;
+}
+
+/**
+ * Sent quotes that need a follow-up: no answer after `minDays`, or past
+ * their valid-until date — longest-waiting first. The nudge for the
+ * dashboard and Daily Brief.
+ */
+export async function listStaleQuotes(businessId: string, today: string, minDays: number): Promise<StaleQuote[]> {
+  const rows = await sql`
+    select i.id, i.client_id, c.company_name as client_name, i.label,
+      case when i.invoice_type = 'HOURLY' then coalesce(i.estimated_hours, 0) * coalesce(i.hourly_rate, 0) else i.amount end as value,
+      (${today}::date - coalesce(i.quote_sent_date, i.status_changed_at::date, i.created_at::date))::int as days_sent,
+      coalesce(i.quote_valid_until < ${today}::date, false) as past_valid_until
+    from invoices i
+    join clients c on c.id = i.client_id
+    where i.business_id = ${businessId}
+      and i.status = 'QUOTE_SENT'
+      and (
+        (${today}::date - coalesce(i.quote_sent_date, i.status_changed_at::date, i.created_at::date)) >= ${minDays}
+        or i.quote_valid_until < ${today}::date
+      )
+    order by days_sent desc, c.company_name asc
+  `;
+  return rows.map((r) => {
+    const row = r as Record<string, unknown>;
+    return {
+      id: row.id as string,
+      clientId: row.client_id as string,
+      clientName: row.client_name as string,
+      label: row.label as string,
+      value: Number(row.value),
+      daysSent: Number(row.days_sent),
+      pastValidUntil: Boolean(row.past_valid_until),
     };
   });
 }

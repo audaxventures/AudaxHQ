@@ -66,6 +66,10 @@ export function ClientStatusBadge({ status }: { status: ClientStatus }) {
 }
 
 export const INVOICE_STATUS_TONE: Record<InvoiceStatus, Tone> = {
+  QUOTE_DRAFT: "slate",
+  QUOTE_SENT: "violet",
+  QUOTE_DECLINED: "brick",
+  QUOTE_EXPIRED: "slate",
   NOT_INVOICED: "slate",
   READY_TO_INVOICE: "burnt",
   INVOICED: "sage",
