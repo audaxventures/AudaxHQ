@@ -1,49 +1,36 @@
-import Link from "next/link";
-import { ChevronRight } from "lucide-react";
-import { Badge, PartnerStatusBadge } from "@/components/ui/Badge";
+import { AvatarChip } from "@/components/ui/AvatarChip";
+import { PartnerStatusBadge } from "@/components/ui/Badge";
+import { EntityListRow, EntityNameCell } from "@/components/ui/EntityList";
 import { formatCurrency } from "@/lib/format";
-import { entityColorClass } from "@/lib/avatar";
-import { cn } from "@/lib/cn";
 import type { PartnerSummary } from "@/lib/data/partners";
 
+export const PARTNER_LIST_COLUMNS =
+  "sm:grid-cols-[minmax(0,2.2fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_16px]";
+
+/** One partner on the Partners list: referrals and revenue, plus what's owed only when something is. Status shows only when it isn't Active. */
 export function PartnerListRow({ partner }: { partner: PartnerSummary }) {
   return (
-    <Link
-      href={`/partners/${partner.id}`}
-      className="group relative flex flex-col gap-3 overflow-hidden rounded-2xl bg-white py-4 pl-6 pr-5 shadow-[0_1px_2px_rgba(16,29,51,0.04),0_8px_24px_-16px_rgba(16,29,51,0.15)] transition-colors hover:bg-cream-100/60 sm:flex-row sm:items-center sm:gap-4"
-    >
-      <span
-        className={cn("absolute inset-y-0 left-0 w-1.5", entityColorClass(partner.color, partner.companyName))}
+    <EntityListRow href={`/partners/${partner.id}`} columns={PARTNER_LIST_COLUMNS}>
+      <EntityNameCell
+        chip={<AvatarChip name={partner.companyName} color={partner.color} logoUrl={partner.logoUrl} className="h-9 w-9" />}
+        name={partner.companyName}
+        contact={partner.contactName}
+        after={partner.status !== "ACTIVE" ? <PartnerStatusBadge status={partner.status} /> : undefined}
       />
-      <div className="flex items-center gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="font-heading text-base font-medium text-navy-900 truncate">{partner.companyName}</p>
-          {partner.contactName && <p className="text-sm text-navy-400 truncate">{partner.contactName}</p>}
-        </div>
-        <ChevronRight size={18} className="shrink-0 text-navy-300 group-hover:text-navy-500 transition-colors sm:hidden" />
+      <p className="pl-12 text-xs text-navy-600 sm:pl-0 sm:text-right sm:text-sm">
+        {partner.referralCount} <span className="sm:hidden">{partner.referralCount === 1 ? "referral" : "referrals"}</span>
+      </p>
+      <p className="text-xs font-semibold tabular-nums text-sage-600 sm:text-right sm:text-sm">
+        {formatCurrency(partner.revenueGenerated)}
+        <span className="font-normal text-navy-400 sm:hidden"> revenue</span>
+      </p>
+      <div className="sm:text-right">
+        {partner.amountOwed > 0 && (
+          <span className="inline-flex rounded-full bg-gold-100 px-2.5 py-0.5 text-xs font-semibold text-gold-600 tabular-nums">
+            {formatCurrency(partner.amountOwed)} owed
+          </span>
+        )}
       </div>
-      <div className="flex items-center justify-between gap-3 sm:ml-auto sm:justify-end sm:gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <PartnerStatusBadge status={partner.status} />
-          <Badge tone="navy">
-            {partner.referralCount} referral{partner.referralCount === 1 ? "" : "s"}
-          </Badge>
-        </div>
-        <div className="flex gap-4">
-          <div className="text-right shrink-0">
-            <p className="font-heading text-base text-sage-700">{formatCurrency(partner.revenueGenerated)}</p>
-            <p className="text-xs text-navy-400">revenue</p>
-          </div>
-          <div className="text-right shrink-0">
-            <p className="font-heading text-base text-navy-900">{formatCurrency(partner.amountOwed)}</p>
-            <p className="text-xs text-navy-400">owed</p>
-          </div>
-        </div>
-      </div>
-      <ChevronRight
-        size={18}
-        className="hidden shrink-0 text-navy-300 group-hover:text-navy-500 transition-colors sm:block"
-      />
-    </Link>
+    </EntityListRow>
   );
 }

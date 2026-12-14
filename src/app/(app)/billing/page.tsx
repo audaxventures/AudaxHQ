@@ -62,7 +62,7 @@ const VIEWS: Record<View, { label: string; statuses: InvoiceStatus[]; empty: { t
 
 /** Groups items by client, keeping the incoming order of first appearance (oldest-waiting first for unbilled views). */
 function groupByClient(items: WorkItem[]) {
-  const groups = new Map<string, { clientId: string; clientName: string; clientColor: WorkItem["clientColor"]; clientHourlyRate: string | null; items: WorkItem[] }>();
+  const groups = new Map<string, { clientId: string; clientName: string; clientColor: WorkItem["clientColor"]; clientLogoUrl: string | null; clientHourlyRate: string | null; items: WorkItem[] }>();
   for (const item of items) {
     let group = groups.get(item.clientId);
     if (!group) {
@@ -70,6 +70,7 @@ function groupByClient(items: WorkItem[]) {
         clientId: item.clientId,
         clientName: item.clientName,
         clientColor: item.clientColor,
+        clientLogoUrl: item.clientLogoUrl,
         clientHourlyRate: item.clientHourlyRate,
         items: [],
       };
@@ -211,7 +212,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               <Card key={group.clientId} className="p-4 sm:p-5">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <Link href={`/clients/${group.clientId}`} className="flex min-w-0 items-center gap-3 group/client">
-                    <AvatarChip name={group.clientName} color={group.clientColor} />
+                    <AvatarChip name={group.clientName} color={group.clientColor} logoUrl={group.clientLogoUrl} />
                     <span className="truncate font-heading text-base font-medium text-navy-900 group-hover/client:text-burnt-600 transition-colors">
                       {group.clientName}
                     </span>

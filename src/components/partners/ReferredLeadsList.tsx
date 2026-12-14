@@ -19,7 +19,7 @@ export function ReferredLeadsList({ leads }: { leads: Lead[] }) {
                 href={lead.convertedClientId ? `/clients/${lead.convertedClientId}` : `/leads/${lead.id}`}
                 className="group flex items-center gap-3 rounded-xl px-2 py-2 -mx-2 hover:bg-cream-100/60 transition-colors"
               >
-                <AvatarChip name={lead.companyName} color={lead.color} />
+                <AvatarChip name={lead.companyName} color={lead.color} logoUrl={lead.logoUrl} />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-navy-900 truncate">{lead.companyName}</p>
                   <div className="mt-1 flex items-center gap-2">

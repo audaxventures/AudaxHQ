@@ -36,7 +36,7 @@ export function LostLeadsDrawer({ leads }: { leads: Lead[] }) {
                 href={`/leads/${lead.id}`}
                 className="group flex items-center gap-3 rounded-xl border border-navy-100 px-3 py-2.5 transition-colors hover:bg-cream-100/60"
               >
-                <AvatarChip name={lead.companyName} color={lead.color} />
+                <AvatarChip name={lead.companyName} color={lead.color} logoUrl={lead.logoUrl} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-navy-900">{lead.companyName}</p>
                   <p className="text-xs text-navy-400">Lost {formatDate(lead.updatedAt)}</p>

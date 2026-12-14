@@ -14,6 +14,7 @@ export function PageHeader({
   description,
   action,
   meta,
+  media,
   icon: Icon,
   tone = "burnt",
   className,
@@ -23,6 +24,8 @@ export function PageHeader({
   description?: React.ReactNode;
   action?: React.ReactNode;
   meta?: React.ReactNode;
+  /** Replaces the icon tile — e.g. a record's logo or initials chip. */
+  media?: React.ReactNode;
   icon?: LucideIcon;
   tone?: IconTone;
   className?: string;
@@ -43,7 +46,8 @@ export function PageHeader({
 
       <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex min-w-0 items-start gap-4">
-          {Icon && (
+          {media && <div className="shrink-0 rounded-[18px] ring-4 ring-white/60 shadow-[0_6px_16px_-8px_rgba(16,29,51,0.35)]">{media}</div>}
+          {!media && Icon && (
             <div
               className={cn(
                 "flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] shadow-[0_6px_16px_-8px_rgba(16,29,51,0.35)] ring-4 ring-white/60",

@@ -3,8 +3,8 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { LinkButton } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LeadFilterBar } from "@/components/leads/LeadFilterBar";
-import { LeadListRow } from "@/components/leads/LeadListRow";
-import { LeadGridCard } from "@/components/leads/LeadGridCard";
+import { LEAD_LIST_COLUMNS, LeadListRow } from "@/components/leads/LeadListRow";
+import { EntityList } from "@/components/ui/EntityList";
 import { ConvertedLeadsDrawer } from "@/components/leads/ConvertedLeadsDrawer";
 import { LostLeadsDrawer } from "@/components/leads/LostLeadsDrawer";
 import { ArchivedLeadsDrawer } from "@/components/leads/ArchivedLeadsDrawer";
@@ -20,10 +20,9 @@ const UNASSIGNED_OWNER_TOKEN = "unassigned";
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; view?: string; sources?: string; owners?: string; q?: string }>;
+  searchParams: Promise<{ status?: string; sources?: string; owners?: string; q?: string }>;
 }) {
-  const { status, view, sources, owners, q } = await searchParams;
-  const isGrid = view === "grid";
+  const { status, sources, owners, q } = await searchParams;
   const user = await requireCurrentUser();
   const sourceIds = sources ? sources.split(",").filter(Boolean) : [];
   const ownerValues = owners ? owners.split(",").filter(Boolean) : [];
@@ -64,7 +63,6 @@ export default async function LeadsPage({
         <div className="min-w-[280px] flex-1">
           <LeadFilterBar
             status={status}
-            view={view}
             sources={sources}
             leadSources={leadSources}
             owners={owners}
@@ -84,18 +82,17 @@ export default async function LeadsPage({
           description="Try a different filter, or add your first lead."
           action={<LinkButton href="/leads/new">Add a lead</LinkButton>}
         />
-      ) : isGrid ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {leads.map((lead) => (
-            <LeadGridCard key={lead.id} lead={lead} today={today} />
-          ))}
-        </div>
       ) : (
-        <div className="space-y-3">
+        <EntityList
+          columns={LEAD_LIST_COLUMNS}
+          labels={[{ text: "Lead" }, { text: "Status" }, { text: "Next follow-up" }, { text: "Owner" }, { text: "Est. value", right: true }]}
+          count={leads.length}
+          noun={["lead", "leads"]}
+        >
           {leads.map((lead) => (
             <LeadListRow key={lead.id} lead={lead} today={today} />
           ))}
-        </div>
+        </EntityList>
       )}
     </div>
   );

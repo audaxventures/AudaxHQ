@@ -8,8 +8,8 @@ import {
   StickyNote,
   BarChart3,
   DollarSign,
-  Target,
 } from "lucide-react";
+import { Image as ImageIcon } from "lucide-react";
 import { getLead, listLeads } from "@/lib/data/leads";
 import { listClients } from "@/lib/data/clients";
 import { listCostEntries } from "@/lib/data/costEntries";
@@ -22,6 +22,8 @@ import { DeleteLeadButton } from "@/components/leads/DeleteLeadButton";
 import { ArchiveLeadButton } from "@/components/leads/ArchiveLeadButton";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { AvatarChip } from "@/components/ui/AvatarChip";
+import { CompanyLogoField } from "@/components/ui/CompanyLogoField";
 import { PanelHeading } from "@/components/ui/PanelHeading";
 import { RecordSectionTabs, type SectionTab } from "@/components/ui/RecordSectionTabs";
 import { BackLink } from "@/components/ui/BackLink";
@@ -110,6 +112,16 @@ export default async function LeadDetailPage({
       </div>
 
       <div className="space-y-6">
+        <Card className="p-6">
+          <PanelHeading icon={ImageIcon} tone="slate" title="Company logo" />
+          <CompanyLogoField
+            kind="lead"
+            id={id}
+            name={lead.companyName}
+            color={lead.color}
+            logoUrl={lead.logoUrl}
+          />
+        </Card>
         <Card className="p-6">
           <PanelHeading icon={BarChart3} tone="slate" title="At a glance" />
           <dl className="space-y-3 text-sm">
@@ -252,8 +264,14 @@ export default async function LeadDetailPage({
         </SuccessBanner>
       )}
       <PageHeader
-        icon={Target}
-        tone="burnt"
+        media={
+          <AvatarChip
+            name={lead.companyName}
+            color={lead.color}
+            logoUrl={lead.logoUrl}
+            className="h-14 w-14 rounded-[16px] text-base"
+          />
+        }
         eyebrow="Lead"
         title={lead.companyName}
         description={lead.contactName ?? undefined}

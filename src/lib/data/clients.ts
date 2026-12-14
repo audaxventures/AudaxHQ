@@ -1,4 +1,5 @@
 import { sql } from "@/lib/db";
+import { companyLogoUrl } from "@/lib/companyLogo";
 import { monthName } from "@/lib/format";
 import { listTasks } from "@/lib/data/todos";
 import type {
@@ -33,6 +34,7 @@ function mapClient(row: Record<string, unknown>): Client {
     workTypeOther: row.work_type_other as string | null,
     startDate: row.start_date as string | null,
     budgetedHours: row.budgeted_hours !== null ? Number(row.budgeted_hours) : null,
+    logoUrl: companyLogoUrl(row.logo_path),
     color: row.color as EntityColor | null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
@@ -97,25 +99,25 @@ export interface ClientFilters {
   offset?: number;
   /** Team-member scoping: restrict results to these client IDs. Undefined/null = no restriction (owner). */
   accessibleClientIds?: string[] | null;
+  /** Case-insensitive match on company or contact name. */
+  search?: string;
 }
 
 export async function listClients(
   businessId: string,
   filters: ClientFilters = {}
-): Promise<(Client & { unpaidInvoiceCount: number; invoiceCount: number })[]> {
+): Promise<(Client & { readyToInvoiceTotal: number })[]> {
+  const search = filters.search?.trim() ? `%${filters.search.trim()}%` : null;
   const rows = await sql`
     select
       c.*,
       wt.name as work_type_name,
-      coalesce(inv.unpaid_count, 0) as unpaid_invoice_count,
-      coalesce(inv.total_count, 0) as invoice_count
+      coalesce(inv.ready_total, 0) as ready_to_invoice_total
     from clients c
     left join work_types wt on wt.id = c.work_type_id
     left join (
-      select
-        client_id,
-        count(*) filter (where status in ('NOT_INVOICED', 'READY_TO_INVOICE', 'INVOICED')) as unpaid_count,
-        count(*) filter (where not starts_with(status::text, 'QUOTE_')) as total_count
+      -- Work marked Ready to invoice (not monthly retainers, which have their own list on Billing) — the one billing signal shown on the Clients list.
+      select client_id, sum(amount) filter (where status = 'READY_TO_INVOICE' and period_month is null) as ready_total
       from invoices
       where business_id = ${businessId}
       group by client_id
@@ -124,14 +126,14 @@ export async function listClients(
       and (${filters.status ?? null}::client_status is null or c.status = ${filters.status ?? null})
       and (${filters.type ?? null}::client_type is null or c.type = ${filters.type ?? null})
       and (${filters.accessibleClientIds ?? null}::uuid[] is null or c.id = any(${filters.accessibleClientIds ?? null}::uuid[]))
+      and (${search}::text is null or c.company_name ilike ${search} or c.contact_name ilike ${search})
     order by c.status = 'ACTIVE' desc, c.company_name asc
     limit ${filters.limit ?? null}
     offset ${filters.offset ?? 0}
   `;
   return rows.map((row) => ({
     ...mapClient(row as Record<string, unknown>),
-    unpaidInvoiceCount: Number((row as Record<string, unknown>).unpaid_invoice_count),
-    invoiceCount: Number((row as Record<string, unknown>).invoice_count),
+    readyToInvoiceTotal: Number((row as Record<string, unknown>).ready_to_invoice_total),
   }));
 }
 

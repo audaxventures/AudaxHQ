@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Search, Target, Tag, UserCheck } from "lucide-react";
 import { Input, Label, Select, FieldGroup } from "@/components/ui/Field";
-import { ViewToggle } from "@/components/ui/ViewToggle";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_ORDER, type LeadSource, type TeamMember } from "@/lib/types";
 
 /** Sentinel for the Lead Owner dropdown's "no owner set" option — safe alongside real uuids, which never equal this literal string. */
@@ -12,7 +11,6 @@ const UNASSIGNED_OWNER_TOKEN = "unassigned";
 
 export function LeadFilterBar({
   status,
-  view,
   sources,
   leadSources,
   owners,
@@ -20,7 +18,6 @@ export function LeadFilterBar({
   q,
 }: {
   status?: string;
-  view?: string;
   sources?: string;
   leadSources: LeadSource[];
   owners?: string;
@@ -29,8 +26,7 @@ export function LeadFilterBar({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const isGrid = view === "grid";
-  const current: Record<string, string | undefined> = { status, view, sources, owners, q };
+  const current: Record<string, string | undefined> = { status, sources, owners, q };
   const [searchValue, setSearchValue] = useState(q ?? "");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -48,16 +44,6 @@ export function LeadFilterBar({
     setSearchValue(value);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => update("q", value), 400);
-  }
-
-  function buildViewHref(value: string | undefined) {
-    const params = new URLSearchParams();
-    for (const [k, v] of Object.entries(current)) {
-      if (v && k !== "view") params.set(k, v);
-    }
-    if (value) params.set("view", value);
-    const qs = params.toString();
-    return qs ? `${pathname}?${qs}` : pathname;
   }
 
   return (
@@ -131,13 +117,6 @@ export function LeadFilterBar({
           </FieldGroup>
         </div>
       )}
-
-      <ViewToggle
-        isGrid={isGrid}
-        listHref={buildViewHref(undefined)}
-        gridHref={buildViewHref("grid")}
-        storageKey="leads-view"
-      />
     </div>
   );
 }

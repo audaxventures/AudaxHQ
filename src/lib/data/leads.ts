@@ -1,4 +1,5 @@
 import { sql } from "@/lib/db";
+import { companyLogoUrl } from "@/lib/companyLogo";
 import { listTasks } from "@/lib/data/todos";
 import { listFollowUpsForLead } from "@/lib/data/followups";
 import { listMeetingNotes } from "@/lib/data/meetingnotes";
@@ -21,6 +22,7 @@ function mapLead(row: Record<string, unknown>): Lead {
     sourceId: row.source_id as string | null,
     sourceName: (row.source_name as string | null) ?? null,
     sourceOther: row.source_other as string | null,
+    logoUrl: companyLogoUrl(row.logo_path),
     color: row.color as EntityColor | null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
@@ -373,6 +375,11 @@ export async function convertLeadToClient(leadId: string, businessId: string, to
   );
 
   await sql`update leads set converted_client_id = ${client.id}, updated_at = now() where id = ${leadId} and business_id = ${businessId}`;
+  // The new client shares the lead's logo file (see isCompanyLogoPathInUse — it's only deleted once nothing points at it).
+  await sql`
+    update clients set logo_path = (select logo_path from leads where id = ${leadId} and business_id = ${businessId})
+    where id = ${client.id} and business_id = ${businessId}
+  `;
 
   // Same reasoning as convertProspectToLead: follow-ups are open items, not
   // history, so they move to the new client rather than staying attached to

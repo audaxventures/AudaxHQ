@@ -155,7 +155,7 @@ export function BillableWorkPanel({
             {visible.map(({ item, hours, estimate, warning }) => (
               <li key={item.id} className="flex items-start gap-3 px-1 py-2.5">
                 <Link href={`/clients/${item.clientId}`} className="shrink-0" aria-label={item.clientName}>
-                  <AvatarChip name={item.clientName} color={item.clientColor} />
+                  <AvatarChip name={item.clientName} color={item.clientColor} logoUrl={item.clientLogoUrl} />
                 </Link>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline gap-2">

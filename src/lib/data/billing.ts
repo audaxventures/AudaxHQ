@@ -1,4 +1,5 @@
 import { sql } from "@/lib/db";
+import { companyLogoUrl } from "@/lib/companyLogo";
 import { mapInvoice } from "@/lib/data/clients";
 import type { ClientType, EntityColor, Invoice, InvoiceStatus } from "@/lib/types";
 
@@ -11,6 +12,8 @@ export interface WorkItem extends Invoice {
   clientName: string;
   clientType: ClientType;
   clientColor: EntityColor | null;
+  /** The client's uploaded logo, if any — shown in place of the initials chip. */
+  clientLogoUrl: string | null;
   /** The client's default hourly rate, used to prefill the edit form. */
   clientHourlyRate: string | null;
 }
@@ -36,7 +39,7 @@ export async function listWorkItems(
     select
       i.*, wt.name as work_type_name,
       (select count(*) from time_entries t where t.invoice_id = i.id)::int as time_entry_count,
-      c.company_name as client_name, c.type as client_type, c.color as client_color,
+      c.company_name as client_name, c.type as client_type, c.color as client_color, c.logo_path as client_logo_path,
       c.hourly_rate as client_hourly_rate
     from invoices i
     join clients c on c.id = i.client_id
@@ -57,6 +60,7 @@ export async function listWorkItems(
       clientName: row.client_name as string,
       clientType: row.client_type as ClientType,
       clientColor: (row.client_color as EntityColor | null) ?? null,
+      clientLogoUrl: companyLogoUrl(row.client_logo_path),
       clientHourlyRate: (row.client_hourly_rate as string | null) ?? null,
     };
   });
@@ -222,7 +226,7 @@ export async function listRetainers(businessId: string, today: string): Promise<
     select
       i.*, wt.name as work_type_name,
       (select count(*) from time_entries t where t.invoice_id = i.id)::int as time_entry_count,
-      c.company_name as client_name, c.type as client_type, c.color as client_color,
+      c.company_name as client_name, c.type as client_type, c.color as client_color, c.logo_path as client_logo_path,
       c.hourly_rate as client_hourly_rate,
       (i.period_year = extract(year from ${today}::date) and i.period_month = extract(month from ${today}::date)) as is_current,
       c.status as client_status
@@ -246,6 +250,7 @@ export async function listRetainers(businessId: string, today: string): Promise<
       clientName: row.client_name as string,
       clientType: row.client_type as ClientType,
       clientColor: (row.client_color as EntityColor | null) ?? null,
+      clientLogoUrl: companyLogoUrl(row.client_logo_path),
       clientHourlyRate: (row.client_hourly_rate as string | null) ?? null,
     };
     (row.is_current ? current : earlierUnpaid).push(item);
