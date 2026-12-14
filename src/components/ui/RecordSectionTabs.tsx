@@ -65,7 +65,10 @@ export function RecordSectionTabs({ storageKey, tabs }: { storageKey: string; ta
 
   return (
     <div>
-      {/* On narrow screens the bar scrolls sideways; the right-edge fade hints that there's more. */}
+      {/* Tabs sit centred in the bar (auto margins on the first and last tab,
+          not justify-center, so an overflowing bar still scrolls from its
+          left edge). On narrow screens the bar scrolls sideways; the
+          right-edge fade hints that there's more. */}
       <nav
         aria-label="Sections"
         className="-mt-4 mb-6 flex flex-nowrap gap-1 overflow-x-auto rounded-2xl [mask-image:linear-gradient(to_right,black_82%,transparent)] sm:[mask-image:none] border border-navy-100 bg-white/90 p-1.5 shadow-[0_1px_2px_rgba(16,29,51,0.04),0_8px_24px_-16px_rgba(16,29,51,0.25)]"
@@ -80,7 +83,7 @@ export function RecordSectionTabs({ storageKey, tabs }: { storageKey: string; ta
               onClick={() => selectTab(tab.key)}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors cursor-pointer",
+                "flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 first:ml-auto last:mr-auto text-sm font-medium whitespace-nowrap transition-colors cursor-pointer",
                 active ? colors.active : "border-transparent text-navy-600 hover:bg-cream-100 hover:text-navy-900"
               )}
             >
