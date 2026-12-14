@@ -25,6 +25,7 @@ import { EntityColorPicker } from "@/components/ui/EntityColorPicker";
 import { ClientForm } from "@/components/clients/ClientForm";
 import { ClientLinks } from "@/components/clients/ClientLinks";
 import { WorkItemsPanel } from "@/components/billing/WorkItemsPanel";
+import { listTimeEntriesForWorkItems } from "@/lib/data/billing";
 import { FollowUpsList } from "@/components/FollowUpsList";
 import { DeleteClientButton } from "@/components/clients/DeleteClientButton";
 import { MeetingNotesSection } from "@/components/MeetingNotesSection";
@@ -74,6 +75,12 @@ export default async function ClientDetailPage({
       listAllClientAccess(user.businessId),
     ]);
   if (!client) notFound();
+  const workItemTimeEntries = isOwner
+    ? await listTimeEntriesForWorkItems(
+        user.businessId,
+        client.invoices.filter((i) => i.timeEntryCount > 0).map((i) => i.id)
+      )
+    : [];
 
   // Who can be @mentioned on this client's notes — only team members who
   // already have access to it, so a mention notification always links
@@ -180,6 +187,8 @@ export default async function ClientDetailPage({
                   clientId={id}
                   items={client.invoices}
                   defaultHourlyRate={client.hourlyRate}
+                  timeEntries={workItemTimeEntries}
+                  today={today}
                   description={
                     client.type === "RECURRING"
                       ? "Each month's retainer is added automatically. Add hourly or project work any time, then mark it Ready to invoice when it's time to bill."

@@ -3,7 +3,8 @@ import { ensureRecurringInvoicesForAllActiveClients } from "@/lib/data/clients";
 import { listHotFollowUps, type HotFollowUp } from "@/lib/data/followups";
 import { getLeadPipelineSummary, type LeadPipelineSummary } from "@/lib/data/leads";
 import { getBusinessToday } from "@/lib/data/businesses";
-import { getBillingSummary, type BillingSummary } from "@/lib/data/billing";
+import { getBillingSummary, listStaleReadyItems, type BillingSummary } from "@/lib/data/billing";
+import { READY_TO_INVOICE_NUDGE_DAYS } from "@/lib/types";
 import type { Client, ClientType, Task, TaskOwner, TaskPriority, TaskStatus, TaskType } from "@/lib/types";
 
 export interface AttentionFlag {
@@ -78,6 +79,7 @@ export async function getDashboardData(
   const [
     activeRows,
     billing,
+    staleReadyItems,
     hotFollowUps,
     staleInvoiceRows,
     todoRows,
@@ -93,6 +95,7 @@ export async function getDashboardData(
       order by company_name asc
     `,
     isOwner ? getBillingSummary(businessId) : Promise.resolve(null),
+    isOwner ? listStaleReadyItems(businessId, today, READY_TO_INVOICE_NUDGE_DAYS) : Promise.resolve([]),
     listHotFollowUps(businessId, today, accessibleClientIds),
     isOwner
       ? sql`
@@ -158,6 +161,24 @@ export async function getDashboardData(
   const recurringClients = activeClients.filter((c) => c.type === "RECURRING");
 
   const attentionFlags: AttentionFlag[] = [];
+  // Work marked Ready to invoice but left sitting — one flag per client, oldest first.
+  const staleByClient = new Map<string, { name: string; count: number; maxDays: number }>();
+  for (const item of staleReadyItems) {
+    const entry = staleByClient.get(item.clientId) ?? { name: item.clientName, count: 0, maxDays: 0 };
+    entry.count += 1;
+    entry.maxDays = Math.max(entry.maxDays, item.daysReady);
+    staleByClient.set(item.clientId, entry);
+  }
+  for (const entry of staleByClient.values()) {
+    attentionFlags.push({
+      type: "invoice",
+      message:
+        entry.count === 1
+          ? `${entry.name} — ready to invoice for ${entry.maxDays} days`
+          : `${entry.name} — ${entry.count} items ready to invoice (up to ${entry.maxDays} days)`,
+      href: "/billing",
+    });
+  }
   for (const row of staleInvoiceRows) {
     const r = row as Record<string, unknown>;
     attentionFlags.push({

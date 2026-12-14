@@ -223,24 +223,37 @@ export async function createTimeEntry(businessId: string, input: TimeEntryInput)
   `;
 }
 
-/** `restrictToTeamMemberId` (team-member role) makes this a silent no-op against another team member's entry, rather than trusting the caller's claimed ownership. */
-export async function deleteTimeEntry(id: string, businessId: string, restrictToTeamMemberId?: string | null): Promise<void> {
-  await sql`
+/**
+ * `restrictToTeamMemberId` (team-member role) makes this a silent no-op against another team member's entry, rather than trusting the caller's claimed ownership.
+ * Returns the work item (invoice) the entry was logged against, if any, so the caller can re-sync that item's hours (see syncWorkItemHours).
+ */
+export async function deleteTimeEntry(id: string, businessId: string, restrictToTeamMemberId?: string | null): Promise<string | null> {
+  const rows = await sql`
     delete from time_entries
     where id = ${id} and business_id = ${businessId}
       and (${restrictToTeamMemberId ?? null}::uuid is null or team_member_id = ${restrictToTeamMemberId ?? null})
+    returning invoice_id
   `;
+  return ((rows[0] as Record<string, unknown> | undefined)?.invoice_id as string | null) ?? null;
 }
 
-/** `restrictToTeamMemberId` (team-member role) makes this a silent no-op against another team member's entry, matching deleteTimeEntry's scoping. */
+/**
+ * `restrictToTeamMemberId` (team-member role) makes this a silent no-op against another team member's entry, matching deleteTimeEntry's scoping.
+ * Moving an entry to a different client unlinks it from the work item it was logged against (that item belongs to the old client).
+ * Returns the work item the entry was linked to before this edit, if any, so the caller can re-sync that item's hours.
+ */
 export async function updateTimeEntry(
   id: string,
   businessId: string,
   input: TimeEntryInput,
   restrictToTeamMemberId?: string | null
-): Promise<void> {
-  await sql`
+): Promise<string | null> {
+  const rows = await sql`
+    with previous as (
+      select invoice_id from time_entries where id = ${id} and business_id = ${businessId}
+    )
     update time_entries set
+      invoice_id = case when client_id is distinct from ${input.clientId}::uuid then null else invoice_id end,
       client_id = ${input.clientId},
       lead_id = ${input.leadId},
       team_member_id = ${input.teamMemberId},
@@ -252,7 +265,9 @@ export async function updateTimeEntry(
       description = ${input.description}
     where id = ${id} and business_id = ${businessId}
       and (${restrictToTeamMemberId ?? null}::uuid is null or team_member_id = ${restrictToTeamMemberId ?? null})
+    returning (select invoice_id from previous) as previous_invoice_id
   `;
+  return ((rows[0] as Record<string, unknown> | undefined)?.previous_invoice_id as string | null) ?? null;
 }
 
 /** Billable time entries for a client that haven't been attached to an invoice yet — the source list for "generate an invoice from unbilled hours." Fixed rate first (per-entry rate if set), falling back to the client's hourly rate for entries logged with no rate. */

@@ -1,6 +1,8 @@
 import { sql } from "@/lib/db";
 import { sendDailyBriefEmail } from "@/lib/email";
-import { formatDateInput } from "@/lib/format";
+import { formatCurrency, formatDateInput } from "@/lib/format";
+import { listWorkItems } from "@/lib/data/billing";
+import { daysSince } from "@/lib/types";
 
 export interface DailyBriefItem {
   id: string;
@@ -134,6 +136,22 @@ export async function getDailyBriefItems(
   };
 }
 
+const TO_INVOICE_LIMIT = 8;
+
+/** The owner's "Ready to invoice" reminder lines — work marked ready but not yet billed, longest-waiting first. */
+async function getReadyToInvoiceItems(businessId: string, today: string): Promise<{ label: string; link: string; dueDate: string }[]> {
+  const items = await listWorkItems(businessId, ["READY_TO_INVOICE"], { limit: TO_INVOICE_LIMIT });
+  return items.map((item) => {
+    const days = daysSince(item.statusChangedAt ?? item.createdAt, today);
+    const waiting = days === 0 ? "ready today" : `ready ${days} ${days === 1 ? "day" : "days"}`;
+    return {
+      label: `${item.clientName} — ${item.label} · ${formatCurrency(item.amount)} (${waiting})`,
+      link: "/billing",
+      dueDate: today,
+    };
+  });
+}
+
 /** Assembles and sends one recipient's Daily Brief — the shared step between the hourly cron sweep (api/cron/daily-brief) and the "send me a test brief" button in Settings > Notifications. Not preference-gated itself; callers decide who's eligible before reaching here. */
 export async function sendDailyBriefToRecipient(
   businessId: string,
@@ -141,7 +159,10 @@ export async function sendDailyBriefToRecipient(
   recipient: { teamMemberId: string | null; email: string; name: string }
 ): Promise<void> {
   const data = await getDailyBriefItems(businessId, recipient.teamMemberId, today);
+  // Client billing is owner-only, same as everywhere else in the app.
+  const toInvoice = recipient.teamMemberId === null ? await getReadyToInvoiceItems(businessId, today) : [];
   await sendDailyBriefEmail({
+    toInvoice,
     to: recipient.email,
     recipientName: recipient.name,
     today,

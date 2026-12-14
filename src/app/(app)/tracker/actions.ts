@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import * as clientAccess from "@/lib/data/clientAccess";
 import * as costEntries from "@/lib/data/costEntries";
+import * as billing from "@/lib/data/billing";
 import * as teamMembers from "@/lib/data/teamMembers";
 import * as workCategories from "@/lib/data/workCategories";
 import { generateResetToken, hashResetToken } from "@/lib/auth";
@@ -86,14 +87,19 @@ export async function createTimeEntry(formData: FormData) {
 export async function updateTimeEntry(id: string, previousClientId: string | null, previousLeadId: string | null, formData: FormData) {
   const user = await requireCurrentUser();
   const { input, restrictToTeamMemberId } = await parseTimeEntryForm(user, formData);
-  await costEntries.updateTimeEntry(id, user.businessId, input, restrictToTeamMemberId);
+  const linkedItemId = await costEntries.updateTimeEntry(id, user.businessId, input, restrictToTeamMemberId);
+  // Keep the billing work item this time was logged against in step with its time log.
+  await billing.syncWorkItemHours(user.businessId, [linkedItemId]);
+  if (linkedItemId) revalidatePath("/billing");
   revalidateOwner(previousClientId, previousLeadId);
   revalidateOwner(input.clientId, input.leadId);
 }
 
 export async function deleteTimeEntry(id: string, clientId: string | null, leadId: string | null) {
   const user = await requireCurrentUser();
-  await costEntries.deleteTimeEntry(id, user.businessId, user.role === "TEAM_MEMBER" ? user.teamMember.id : null);
+  const linkedItemId = await costEntries.deleteTimeEntry(id, user.businessId, user.role === "TEAM_MEMBER" ? user.teamMember.id : null);
+  await billing.syncWorkItemHours(user.businessId, [linkedItemId]);
+  if (linkedItemId) revalidatePath("/billing");
   revalidateOwner(clientId, leadId);
 }
 

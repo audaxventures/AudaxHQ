@@ -6,6 +6,7 @@ import { SectionPanel } from "@/components/ui/SectionPanel";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import type { Invoice } from "@/lib/types";
+import type { WorkItemTimeEntry } from "@/lib/data/billing";
 import { WorkItemForm } from "@/components/billing/WorkItemForm";
 import { WorkItemRow } from "@/components/billing/WorkItemRow";
 
@@ -45,11 +46,16 @@ export function WorkItemsPanel({
   items,
   defaultHourlyRate,
   description,
+  timeEntries,
+  today,
 }: {
   clientId: string;
   items: Invoice[];
   defaultHourlyRate: string | null;
   description?: string;
+  /** Time logged against this client's work items. */
+  timeEntries: WorkItemTimeEntry[];
+  today: string;
 }) {
   const [filter, setFilter] = useState<Filter>("open");
   const [adding, setAdding] = useState(false);
@@ -119,7 +125,14 @@ export function WorkItemsPanel({
           </p>
         ) : (
           visible.map((item) => (
-            <WorkItemRow key={item.id} clientId={clientId} item={item} defaultHourlyRate={defaultHourlyRate} />
+            <WorkItemRow
+              key={item.id}
+              clientId={clientId}
+              item={item}
+              defaultHourlyRate={defaultHourlyRate}
+              timeEntries={timeEntries.filter((e) => e.workItemId === item.id)}
+              today={today}
+            />
           ))
         )}
       </div>
