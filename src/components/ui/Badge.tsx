@@ -11,7 +11,7 @@ import type {
   TaskStatus,
   TaskType,
 } from "@/lib/types";
-import { TASK_STATUS_LABELS, FIXED_TASK_TYPE_LABELS, PROSPECT_STATUS_LABELS } from "@/lib/types";
+import { TASK_STATUS_LABELS, FIXED_TASK_TYPE_LABELS, PROSPECT_STATUS_LABELS, INVOICE_STATUS_LABELS } from "@/lib/types";
 
 export type Tone = "sage" | "gold" | "brick" | "slate" | "burnt" | "navy" | "blue" | "violet";
 
@@ -65,20 +65,15 @@ export function ClientStatusBadge({ status }: { status: ClientStatus }) {
   return <Badge tone={CLIENT_STATUS_TONE[status]}>{CLIENT_STATUS_LABEL[status]}</Badge>;
 }
 
-const INVOICE_STATUS_TONE: Record<InvoiceStatus, Tone> = {
+export const INVOICE_STATUS_TONE: Record<InvoiceStatus, Tone> = {
   NOT_INVOICED: "slate",
-  INVOICED: "gold",
+  READY_TO_INVOICE: "burnt",
+  INVOICED: "sage",
   PAID: "sage",
 };
 
-const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
-  NOT_INVOICED: "Not invoiced",
-  INVOICED: "Invoiced",
-  PAID: "Paid",
-};
-
 export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
-  return <Badge tone={INVOICE_STATUS_TONE[status]}>{INVOICE_STATUS_LABEL[status]}</Badge>;
+  return <Badge tone={INVOICE_STATUS_TONE[status]}>{INVOICE_STATUS_LABELS[status]}</Badge>;
 }
 
 const LEAD_STATUS_TONE: Record<LeadStatus, Tone> = {

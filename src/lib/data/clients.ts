@@ -59,7 +59,7 @@ function mapLink(row: Record<string, unknown>): ClientLink {
   };
 }
 
-function mapInvoice(row: Record<string, unknown>): Invoice {
+export function mapInvoice(row: Record<string, unknown>): Invoice {
   return {
     id: row.id as string,
     clientId: row.client_id as string,
@@ -68,7 +68,9 @@ function mapInvoice(row: Record<string, unknown>): Invoice {
     invoiceType: row.invoice_type as InvoiceType,
     hours: row.hours as string | null,
     hourlyRate: row.hourly_rate as string | null,
+    estimatedHours: (row.estimated_hours as string | null) ?? null,
     description: row.description as string | null,
+    invoiceRef: (row.invoice_ref as string | null) ?? null,
     status: row.status as InvoiceStatus,
     invoicedDate: row.invoiced_date as string | null,
     paidDate: row.paid_date as string | null,
@@ -325,7 +327,9 @@ export interface InvoiceInput {
   invoiceType: InvoiceType;
   hours: number | null;
   hourlyRate: number | null;
+  estimatedHours: number | null;
   description: string | null;
+  invoiceRef: string | null;
   status: InvoiceStatus;
   invoicedDate: string | null;
   paidDate: string | null;
@@ -336,11 +340,11 @@ export interface InvoiceInput {
 
 export async function addInvoice(clientId: string, businessId: string, input: InvoiceInput): Promise<{ id: string }> {
   const rows = await sql`
-    insert into invoices (client_id, business_id, label, amount, invoice_type, hours, hourly_rate, description, status, invoiced_date, paid_date, work_type_id, work_type_other)
+    insert into invoices (client_id, business_id, label, amount, invoice_type, hours, hourly_rate, estimated_hours, description, invoice_ref, status, invoiced_date, paid_date, work_type_id, work_type_other)
     values (
       ${clientId}, ${businessId}, ${input.label}, ${input.amount},
-      ${input.invoiceType}, ${input.hours}, ${input.hourlyRate}, ${input.description},
-      ${input.status}, ${input.invoicedDate}, ${input.paidDate}, ${input.workTypeId ?? null}, ${input.workTypeOther ?? null}
+      ${input.invoiceType}, ${input.hours}, ${input.hourlyRate}, ${input.estimatedHours}, ${input.description},
+      ${input.invoiceRef}, ${input.status}, ${input.invoicedDate}, ${input.paidDate}, ${input.workTypeId ?? null}, ${input.workTypeOther ?? null}
     )
     returning id
   `;
@@ -362,7 +366,9 @@ export async function updateInvoice(id: string, businessId: string, input: Invoi
       invoice_type = ${input.invoiceType},
       hours = ${input.hours},
       hourly_rate = ${input.hourlyRate},
+      estimated_hours = ${input.estimatedHours},
       description = ${input.description},
+      invoice_ref = ${input.invoiceRef},
       status = ${input.status},
       invoiced_date = ${input.invoicedDate},
       paid_date = ${input.paidDate}
@@ -386,6 +392,31 @@ export async function markInvoicePaid(id: string, businessId: string, today: str
       status = 'PAID',
       invoiced_date = coalesce(invoiced_date, ${today}::date),
       paid_date = coalesce(paid_date, ${today}::date)
+    where id = ${id} and business_id = ${businessId}
+  `;
+}
+
+/**
+ * One-click status change from the Billing views. Keeps the date columns
+ * consistent with the status so revenue reports (which key off
+ * invoiced_date, and only count INVOICED/PAID) stay correct:
+ * - moving to INVOICED/PAID stamps invoiced_date (and paid_date for PAID)
+ *   with today unless already set;
+ * - moving back to an unbilled status clears both dates, and moving from
+ *   PAID back to INVOICED clears paid_date.
+ */
+export async function setInvoiceStatus(id: string, businessId: string, status: InvoiceStatus, today: string): Promise<void> {
+  await sql`
+    update invoices set
+      status = ${status},
+      invoiced_date = case
+        when ${status} in ('INVOICED', 'PAID') then coalesce(invoiced_date, ${today}::date)
+        else null
+      end,
+      paid_date = case
+        when ${status} = 'PAID' then coalesce(paid_date, ${today}::date)
+        else null
+      end
     where id = ${id} and business_id = ${businessId}
   `;
 }

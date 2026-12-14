@@ -1,21 +1,24 @@
 import Link from "next/link";
-import { Receipt, Clock } from "lucide-react";
+import { Receipt, Clock, ListChecks } from "lucide-react";
 import { cn } from "@/lib/cn";
 
+// Billing is the primary view; the other two are the older, more detailed
+// reports, kept for anyone who uses them but visually secondary.
 const TABS = [
-  { key: "revenue", href: "/invoices", label: "Revenue Tracking", icon: Receipt },
-  { key: "tracker", href: "/tracker", label: "Hour & Cost Tracker", icon: Clock },
+  { key: "billing", href: "/billing", label: "Billing", icon: ListChecks },
+  { key: "revenue", href: "/invoices", label: "Revenue report", icon: Receipt },
+  { key: "tracker", href: "/tracker", label: "Hours & costs", icon: Clock },
 ] as const;
 
 /**
- * Owner-only switcher between the two pages that make up "Finance" in the
- * sidebar — Revenue Tracking (/invoices) and Hour & Cost Tracker (/tracker)
+ * Owner-only switcher between the pages that make up "Finance & Time" in the
+ * sidebar — Billing (/billing), Revenue report (/invoices) and Hours & costs (/tracker)
  * stay separate routes (each with its own filters, pagination, and data
  * fetching) rather than one merged page, so only the active tab's page ever
  * loads its data. Team members only ever reach /tracker directly and never
  * see this switcher, since Revenue Tracking is owner-only.
  */
-export function FinanceTabs({ active }: { active: "revenue" | "tracker" }) {
+export function FinanceTabs({ active }: { active: "billing" | "revenue" | "tracker" }) {
   return (
     <div className="mb-6 flex flex-wrap gap-2">
       {TABS.map((tab) => {

@@ -60,7 +60,7 @@ export async function listPartners(businessId: string, opts: { includeInactive?:
       from leads l
       join invoices i on i.client_id = l.converted_client_id
       where l.business_id = ${businessId} and l.referred_by_partner_id is not null
-        and l.status = 'WON' and i.status <> 'NOT_INVOICED'
+        and l.status = 'WON' and i.status in ('INVOICED', 'PAID')
       group by l.referred_by_partner_id
     )
     select p.*,
@@ -107,7 +107,7 @@ export async function getPartner(id: string, businessId: string): Promise<Partne
       from leads l
       join invoices i on i.client_id = l.converted_client_id
       where l.referred_by_partner_id = ${id} and l.business_id = ${businessId}
-        and l.status = 'WON' and i.status <> 'NOT_INVOICED'
+        and l.status = 'WON' and i.status in ('INVOICED', 'PAID')
     `,
   ]);
   if (partnerRows.length === 0) return null;

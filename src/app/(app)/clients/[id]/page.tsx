@@ -24,7 +24,7 @@ import { ClientStatusBadge, Badge } from "@/components/ui/Badge";
 import { EntityColorPicker } from "@/components/ui/EntityColorPicker";
 import { ClientForm } from "@/components/clients/ClientForm";
 import { ClientLinks } from "@/components/clients/ClientLinks";
-import { InvoicesList } from "@/components/clients/InvoicesList";
+import { WorkItemsPanel } from "@/components/billing/WorkItemsPanel";
 import { FollowUpsList } from "@/components/FollowUpsList";
 import { DeleteClientButton } from "@/components/clients/DeleteClientButton";
 import { MeetingNotesSection } from "@/components/MeetingNotesSection";
@@ -35,6 +35,7 @@ import { UnbilledHoursPanel } from "@/components/tracker/UnbilledHoursPanel";
 import { ScopedTaskList } from "@/components/ScopedTaskList";
 import { NotesLog } from "@/components/NotesLog";
 import { formatCurrency, isDateInRange } from "@/lib/format";
+import { isBilledStatus } from "@/lib/types";
 import { listWorkTypes } from "@/lib/data/workTypes";
 import { getBusinessToday } from "@/lib/data/businesses";
 import { Button } from "@/components/ui/Button";
@@ -94,14 +95,12 @@ export default async function ClientDetailPage({
   const boundActivateClient = activateClient.bind(null, id);
   const owner = { type: "CLIENT" as const, clientId: id };
 
-  // Real invoice totals, not a manually-typed figure — mirrors the same
-  // "Invoiced to date"/"Paid to date" stats shown in the Invoices section
-  // below, so the sidebar summary always agrees with what's actually there.
-  const invoicedToDate = client.invoices
-    .filter((i) => i.status !== "NOT_INVOICED")
-    .reduce((sum, i) => sum + Number(i.amount), 0);
-  const paidToDate = client.invoices
-    .filter((i) => i.status === "PAID")
+  // Same figures as the Billing tab's summary tiles, so the sidebar always
+  // agrees with the work items listed there.
+  const readyToInvoice = client.invoices.filter((i) => i.status === "READY_TO_INVOICE");
+  const readyToInvoiceTotal = readyToInvoice.reduce((sum, i) => sum + Number(i.amount), 0);
+  const inProgressTotal = client.invoices
+    .filter((i) => i.status === "NOT_INVOICED")
     .reduce((sum, i) => sum + Number(i.amount), 0);
 
   const clientSectionTabs: SectionTab[] = [
@@ -171,28 +170,34 @@ export default async function ClientDetailPage({
       ? [
           {
             key: "finance",
-            label: "Finance & Time",
+            label: "Billing",
             icon: <DollarSign size={15} />,
             color: "gold" as const,
-            count: client.invoices.length + costEntries.length,
+            count: client.invoices.filter((i) => i.status === "NOT_INVOICED" || i.status === "READY_TO_INVOICE").length,
             content: (
               <div className="space-y-5">
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                  <InvoicesList
-                    clientId={id}
-                    invoices={client.invoices}
-                    defaultHourlyRate={Number(client.hourlyRate ?? 0)}
-                    description={
-                      client.type === "RECURRING"
-                        ? "One entry per month, created automatically — add one-off invoices any time."
-                        : "Split the project total across deposits, milestones, or however you invoice this client."
-                    }
-                    className={unbilledEntries.length === 0 ? "lg:col-span-2" : undefined}
-                  />
-                  {unbilledEntries.length > 0 && (
-                    <UnbilledHoursPanel clientId={id} entries={unbilledEntries} defaultRate={client.hourlyRate} />
-                  )}
-                </div>
+                <WorkItemsPanel
+                  clientId={id}
+                  items={client.invoices}
+                  defaultHourlyRate={client.hourlyRate}
+                  description={
+                    client.type === "RECURRING"
+                      ? "Each month's retainer is added automatically. Add hourly or project work any time, then mark it Ready to invoice when it's time to bill."
+                      : "Track each piece of billable work, then mark it Ready to invoice when it's time to bill."
+                  }
+                />
+                {unbilledEntries.length > 0 && (
+                  <UnbilledHoursPanel clientId={id} entries={unbilledEntries} defaultRate={client.hourlyRate} />
+                )}
+                <details className="group rounded-2xl border border-navy-100 bg-white/60">
+                  <summary className="cursor-pointer list-none px-5 py-3.5 text-sm font-medium text-navy-600 hover:text-navy-900">
+                    <span className="mr-1.5 inline-block transition-transform group-open:rotate-90">›</span>
+                    Time log &amp; costs
+                    <span className="ml-2 text-xs font-normal text-navy-400">
+                      {costEntries.length} {costEntries.length === 1 ? "entry" : "entries"}
+                    </span>
+                  </summary>
+                  <div className="px-2 pb-2">
                 <CostSummarySection
                   entries={costEntries}
                   clients={allClients}
@@ -200,7 +205,7 @@ export default async function ClientDetailPage({
                   teamMembers={teamMembers}
                   workCategories={workCategories}
                   totalInvoiced={client.invoices
-                    .filter((i) => i.status !== "NOT_INVOICED")
+                    .filter((i) => isBilledStatus(i.status))
                     .filter((i) => isDateInRange(i.invoicedDate, costFrom, costTo))
                     .reduce((sum, i) => sum + Number(i.amount), 0)}
                   budgetedHours={client.budgetedHours}
@@ -214,6 +219,8 @@ export default async function ClientDetailPage({
                   dateFrom={costFrom}
                   dateTo={costTo}
                 />
+                  </div>
+                </details>
               </div>
             ),
           },
@@ -270,15 +277,28 @@ export default async function ClientDetailPage({
         <div className="space-y-6">
           {isOwner && (
             <Card className="p-6">
-              <PanelHeading icon={DollarSign} tone="sage" title="Revenue" />
+              <PanelHeading icon={DollarSign} tone="sage" title="Billing" />
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-navy-500">Invoiced to date</p>
-                  <p className="font-heading text-xl text-navy-900 mt-0.5">{formatCurrency(invoicedToDate)}</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-navy-500">Ready to invoice</p>
+                  <p
+                    className={
+                      readyToInvoiceTotal > 0
+                        ? "font-heading text-xl text-burnt-600 mt-0.5"
+                        : "font-heading text-xl text-navy-900 mt-0.5"
+                    }
+                  >
+                    {formatCurrency(readyToInvoiceTotal)}
+                  </p>
+                  {readyToInvoice.length > 0 && (
+                    <p className="text-xs text-navy-400">
+                      {readyToInvoice.length} {readyToInvoice.length === 1 ? "item" : "items"}
+                    </p>
+                  )}
                 </div>
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-navy-500">Paid to date</p>
-                  <p className="font-heading text-xl text-navy-900 mt-0.5">{formatCurrency(paidToDate)}</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-navy-500">In progress</p>
+                  <p className="font-heading text-xl text-navy-900 mt-0.5">{formatCurrency(inProgressTotal)}</p>
                 </div>
               </div>
             </Card>

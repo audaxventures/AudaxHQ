@@ -1,0 +1,196 @@
+import Link from "next/link";
+import { Receipt } from "lucide-react";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { AvatarChip } from "@/components/ui/AvatarChip";
+import { FinanceTabs } from "@/components/finance/FinanceTabs";
+import { AddWorkItemButton } from "@/components/billing/AddWorkItemButton";
+import { WorkItemRow } from "@/components/billing/WorkItemRow";
+import { getBillingSummary, listWorkItems, type WorkItem } from "@/lib/data/billing";
+import { listClients } from "@/lib/data/clients";
+import { requireOwner } from "@/lib/currentUser";
+import { formatCurrency } from "@/lib/format";
+import { cn } from "@/lib/cn";
+import type { InvoiceStatus } from "@/lib/types";
+
+type View = "ready" | "progress" | "invoiced";
+
+const VIEWS: Record<View, { label: string; statuses: InvoiceStatus[]; empty: { title: string; description: string } }> = {
+  ready: {
+    label: "Ready to invoice",
+    statuses: ["READY_TO_INVOICE"],
+    empty: {
+      title: "Nothing waiting to be invoiced",
+      description: "When a piece of work is ready to bill, set its status to Ready to invoice and it'll show up here.",
+    },
+  },
+  progress: {
+    label: "In progress",
+    statuses: ["NOT_INVOICED"],
+    empty: {
+      title: "No work in progress",
+      description: "Add a work item for anything billable you're working on — hourly or project-based.",
+    },
+  },
+  invoiced: {
+    label: "Invoiced",
+    statuses: ["INVOICED", "PAID"],
+    empty: {
+      title: "Nothing invoiced yet",
+      description: "Work you've marked Invoiced shows up here, most recent first.",
+    },
+  },
+};
+
+/** Groups items by client, keeping the incoming order of first appearance (oldest-waiting first for unbilled views). */
+function groupByClient(items: WorkItem[]) {
+  const groups = new Map<string, { clientId: string; clientName: string; clientColor: WorkItem["clientColor"]; clientHourlyRate: string | null; items: WorkItem[] }>();
+  for (const item of items) {
+    let group = groups.get(item.clientId);
+    if (!group) {
+      group = {
+        clientId: item.clientId,
+        clientName: item.clientName,
+        clientColor: item.clientColor,
+        clientHourlyRate: item.clientHourlyRate,
+        items: [],
+      };
+      groups.set(item.clientId, group);
+    }
+    group.items.push(item);
+  }
+  return [...groups.values()];
+}
+
+export default async function BillingPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const { view: rawView } = await searchParams;
+  const user = await requireOwner();
+  const view: View = rawView === "progress" || rawView === "invoiced" ? rawView : "ready";
+
+  const [items, summary, clients] = await Promise.all([
+    listWorkItems(user.businessId, VIEWS[view].statuses, { limit: view === "invoiced" ? 100 : undefined }),
+    getBillingSummary(user.businessId),
+    listClients(user.businessId),
+  ]);
+
+  const groups = groupByClient(items);
+  const clientOptions = clients
+    .filter((c) => c.status !== "CHURNED")
+    .map((c) => ({ id: c.id, companyName: c.companyName, hourlyRate: c.hourlyRate }));
+
+  const counts: Record<View, number | null> = {
+    ready: summary.readyCount,
+    progress: summary.inProgressCount,
+    invoiced: null,
+  };
+
+  return (
+    <div>
+      <PageHeader
+        icon={Receipt}
+        tone="burnt"
+        eyebrow="Finance & Time"
+        title="Billing"
+        description="The work you're doing for each client, and what still needs to be invoiced."
+        action={<AddWorkItemButton clients={clientOptions} />}
+      />
+      <FinanceTabs active="billing" />
+
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Card tone={summary.readyCount > 0 ? "burnt" : "slate"} variant="solid" className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-navy-600">Ready to invoice</p>
+          <p className="mt-1 font-heading text-2xl font-semibold text-navy-900 tabular-nums">
+            {formatCurrency(summary.readyTotal)}
+          </p>
+          <p className="mt-0.5 text-xs text-navy-500">
+            {summary.readyCount === 0
+              ? "You're all caught up"
+              : `${summary.readyCount} ${summary.readyCount === 1 ? "item" : "items"} across ${summary.readyClientCount} ${summary.readyClientCount === 1 ? "client" : "clients"}`}
+          </p>
+        </Card>
+        <Card tone="slate" variant="solid" className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-navy-600">In progress</p>
+          <p className="mt-1 font-heading text-2xl font-semibold text-navy-900 tabular-nums">
+            {formatCurrency(summary.inProgressTotal)}
+          </p>
+          <p className="mt-0.5 text-xs text-navy-500">
+            {summary.inProgressCount} {summary.inProgressCount === 1 ? "item" : "items"} underway
+          </p>
+        </Card>
+      </div>
+
+      <div className="mb-5 flex flex-wrap gap-2" role="tablist">
+        {(Object.keys(VIEWS) as View[]).map((key) => {
+          const active = key === view;
+          const count = counts[key];
+          return (
+            <Link
+              key={key}
+              href={key === "ready" ? "/billing" : `/billing?view=${key}`}
+              role="tab"
+              aria-selected={active}
+              className={cn(
+                "flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors",
+                active ? "bg-navy-900 text-cream-50" : "bg-white text-navy-600 border border-navy-100 hover:border-navy-300"
+              )}
+            >
+              {VIEWS[key].label}
+              {count !== null && count > 0 && (
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 text-xs tabular-nums",
+                    active ? "bg-white/20" : key === "ready" ? "bg-burnt-100 text-burnt-700" : "bg-navy-100"
+                  )}
+                >
+                  {count}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </div>
+
+      {groups.length === 0 ? (
+        <EmptyState title={VIEWS[view].empty.title} description={VIEWS[view].empty.description} />
+      ) : (
+        <div className="space-y-5">
+          {groups.map((group) => {
+            const subtotal = group.items.reduce((sum, i) => sum + Number(i.amount), 0);
+            return (
+              <Card key={group.clientId} className="p-4 sm:p-5">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <Link href={`/clients/${group.clientId}`} className="flex min-w-0 items-center gap-3 group/client">
+                    <AvatarChip name={group.clientName} color={group.clientColor} />
+                    <span className="truncate font-heading text-base font-medium text-navy-900 group-hover/client:text-burnt-600 transition-colors">
+                      {group.clientName}
+                    </span>
+                  </Link>
+                  <div className="shrink-0 text-right">
+                    <p className="font-heading text-lg text-navy-900 tabular-nums">{formatCurrency(subtotal)}</p>
+                    <p className="text-xs text-navy-400">
+                      {group.items.length} {group.items.length === 1 ? "item" : "items"}
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {group.items.map((item) => (
+                    <WorkItemRow
+                      key={item.id}
+                      clientId={group.clientId}
+                      item={item}
+                      defaultHourlyRate={group.clientHourlyRate}
+                    />
+                  ))}
+                </div>
+              </Card>
+            );
+          })}
+          {view === "invoiced" && items.length === 100 && (
+            <p className="text-center text-xs text-navy-400">Showing the 100 most recent invoiced items.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
