@@ -26,10 +26,6 @@ function todayLabel(today: string) {
   }).format(new Date(`${today}T00:00:00Z`));
 }
 
-function monthLabel(today: string) {
-  return new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(new Date(`${today}T00:00:00Z`));
-}
-
 function greetingWord(hour: number): string {
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
@@ -77,15 +73,21 @@ export default async function DashboardPage() {
           {isOwner && (
             <StatCard
               backgroundImage="/revenuebackground-card.png"
-              label="This month's revenue"
-              value={formatCurrency(data.thisMonthRevenue ?? 0)}
-              caption={<span className="text-navy-500">{monthLabel(data.today)} invoices</span>}
-              href="/invoices"
+              label="Ready to invoice"
+              value={formatCurrency(data.billing?.readyTotal ?? 0)}
+              caption={
+                <span className={(data.billing?.readyCount ?? 0) > 0 ? "text-burnt-600" : "text-navy-500"}>
+                  {(data.billing?.readyCount ?? 0) > 0
+                    ? `${data.billing?.readyCount} ${data.billing?.readyCount === 1 ? "item" : "items"} to bill`
+                    : "Nothing waiting to be billed"}
+                </span>
+              }
+              href="/billing"
               topRight={
                 <>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-navy-500">Last month</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-navy-500">In progress</p>
                   <p className="text-sm font-semibold text-navy-800 tabular-nums">
-                    {formatCurrency(data.lastMonthRevenue ?? 0)}
+                    {formatCurrency(data.billing?.inProgressTotal ?? 0)}
                   </p>
                 </>
               }

@@ -10,7 +10,7 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 // (team_members.has_partners_access, see migration 046), checked at the
 // page/action level instead of this blanket route-prefix block, the same
 // way per-client access is (proxy.ts has no /clients prefix either).
-const OWNER_ONLY_PATH_PREFIXES = ["/invoices", "/settings", "/admin", "/api/export", "/api/invoice-aging/export", "/api/reports"];
+const OWNER_ONLY_PATH_PREFIXES = ["/billing", "/invoices", "/settings", "/admin", "/api/export", "/api/invoice-aging/export", "/api/reports"];
 
 // /settings is owner-only above, but every team member needs to be able to
 // land on the billing page specifically — a lapsed subscription redirects

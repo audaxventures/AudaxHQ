@@ -5,7 +5,7 @@ import { getLead } from "@/lib/data/leads";
 import { formatDateInput, isDateInRange } from "@/lib/format";
 import { csvRow, csvResponseHeaders } from "@/lib/csv";
 import { getCurrentUser, isBillingBlocked } from "@/lib/currentUser";
-import type { CostEntry } from "@/lib/types";
+import { isBilledStatus, type CostEntry } from "@/lib/types";
 
 function entryRow(e: CostEntry): string {
   return csvRow([
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
       if (client) {
         ownerName = client.companyName;
         totalInvoiced = client.invoices
-          .filter((i) => i.status !== "NOT_INVOICED")
+          .filter((i) => isBilledStatus(i.status))
           .filter((i) => isDateInRange(i.invoicedDate, dateFrom, dateTo))
           .reduce((sum, i) => sum + Number(i.amount), 0);
         budgetedHours = client.budgetedHours;

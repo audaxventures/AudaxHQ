@@ -11,7 +11,7 @@ export interface ConversionStat {
    * group has resolved yet, since a rate isn't meaningful without a
    * denominator. */
   winRate: number | null;
-  /** Lifetime invoiced + paid revenue (everything but NOT_INVOICED) from the
+  /** Lifetime invoiced + paid revenue (INVOICED and PAID only) from the
    * clients that WON leads in this group converted into — not the leads'
    * original estimated value, which goes stale the moment actual pricing or
    * invoicing diverges from the guess made at lead-creation time. Grows over
@@ -59,7 +59,7 @@ export async function getConversionBySource(businessId: string): Promise<Convers
     with client_revenue as (
       select client_id, sum(amount) as revenue
       from invoices
-      where business_id = ${businessId} and status <> 'NOT_INVOICED'
+      where business_id = ${businessId} and status in ('INVOICED', 'PAID')
       group by client_id
     )
     select
@@ -90,7 +90,7 @@ export async function getConversionByPartner(businessId: string): Promise<Conver
     with client_revenue as (
       select client_id, sum(amount) as revenue
       from invoices
-      where business_id = ${businessId} and status <> 'NOT_INVOICED'
+      where business_id = ${businessId} and status in ('INVOICED', 'PAID')
       group by client_id
     )
     select
@@ -164,7 +164,7 @@ export async function getProspectConversionByIndustry(businessId: string): Promi
     with client_revenue as (
       select client_id, sum(amount) as revenue
       from invoices
-      where business_id = ${businessId} and status <> 'NOT_INVOICED'
+      where business_id = ${businessId} and status in ('INVOICED', 'PAID')
       group by client_id
     )
     select
@@ -194,7 +194,7 @@ export async function getProspectConversionByOwner(businessId: string): Promise<
     with client_revenue as (
       select client_id, sum(amount) as revenue
       from invoices
-      where business_id = ${businessId} and status <> 'NOT_INVOICED'
+      where business_id = ${businessId} and status in ('INVOICED', 'PAID')
       group by client_id
     )
     select
@@ -225,7 +225,7 @@ export async function getConversionByWorkType(businessId: string): Promise<Conve
     with client_revenue as (
       select client_id, sum(amount) as revenue
       from invoices
-      where business_id = ${businessId} and status <> 'NOT_INVOICED'
+      where business_id = ${businessId} and status in ('INVOICED', 'PAID')
       group by client_id
     )
     select

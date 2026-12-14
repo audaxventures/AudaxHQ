@@ -1,0 +1,128 @@
+"use client";
+
+import { useState } from "react";
+import { Plus } from "lucide-react";
+import { SectionPanel } from "@/components/ui/SectionPanel";
+import { formatCurrency } from "@/lib/format";
+import { cn } from "@/lib/cn";
+import type { Invoice } from "@/lib/types";
+import { WorkItemForm } from "@/components/billing/WorkItemForm";
+import { WorkItemRow } from "@/components/billing/WorkItemRow";
+
+type Filter = "open" | "billed" | "all";
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: "open", label: "To bill" },
+  { key: "billed", label: "Invoiced" },
+  { key: "all", label: "All" },
+];
+
+function SummaryTile({ label, amount, count, accent }: { label: string; amount: number; count: number; accent?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "rounded-xl border px-4 py-3",
+        accent && count > 0 ? "border-burnt-300 bg-burnt-100/60" : "border-navy-100 bg-cream-100/40"
+      )}
+    >
+      <p className="text-xs font-medium uppercase tracking-wide text-navy-500">{label}</p>
+      <p className="mt-0.5 font-heading text-xl text-navy-900 tabular-nums">{formatCurrency(amount)}</p>
+      <p className="text-xs text-navy-400">
+        {count} {count === 1 ? "item" : "items"}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * A client's billable work, on the client page's Billing tab: what's in
+ * progress, what's ready to be invoiced (the reminder), and what's already
+ * been invoiced. Not an invoicing tool — invoices themselves are created in
+ * the accounting software; this tracks what still needs to be billed.
+ */
+export function WorkItemsPanel({
+  clientId,
+  items,
+  defaultHourlyRate,
+  description,
+}: {
+  clientId: string;
+  items: Invoice[];
+  defaultHourlyRate: string | null;
+  description?: string;
+}) {
+  const [filter, setFilter] = useState<Filter>("open");
+  const [adding, setAdding] = useState(false);
+
+  const ready = items.filter((i) => i.status === "READY_TO_INVOICE");
+  const inProgress = items.filter((i) => i.status === "NOT_INVOICED");
+  const billed = items.filter((i) => i.status === "INVOICED" || i.status === "PAID");
+  const sum = (list: Invoice[]) => list.reduce((s, i) => s + Number(i.amount), 0);
+
+  // Ready-to-invoice first (the reminder), then in-progress work.
+  const visible = filter === "open" ? [...ready, ...inProgress] : filter === "billed" ? billed : items;
+
+  return (
+    <SectionPanel
+      eyebrow="Billing"
+      title="Work to bill"
+      description={description}
+      tone="gold"
+      action={
+        !adding && (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="flex items-center gap-1.5 rounded-lg bg-navy-900 px-3 py-1.5 text-sm font-medium text-cream-50 hover:bg-navy-800 cursor-pointer"
+          >
+            <Plus size={15} /> Add work item
+          </button>
+        )
+      }
+    >
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <SummaryTile label="Ready to invoice" amount={sum(ready)} count={ready.length} accent />
+        <SummaryTile label="In progress" amount={sum(inProgress)} count={inProgress.length} />
+        <SummaryTile label="Invoiced" amount={sum(billed)} count={billed.length} />
+      </div>
+
+      {adding && (
+        <div className="mb-4 rounded-xl border border-dashed border-navy-200 p-4">
+          <WorkItemForm clientId={clientId} defaultHourlyRate={defaultHourlyRate} onDone={() => setAdding(false)} />
+        </div>
+      )}
+
+      <div className="mb-3 flex gap-1.5">
+        {FILTERS.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            onClick={() => setFilter(f.key)}
+            className={cn(
+              "rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
+              filter === f.key ? "bg-navy-900 text-cream-50" : "bg-navy-100/60 text-navy-600 hover:bg-navy-100"
+            )}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-2">
+        {visible.length === 0 ? (
+          <p className="py-4 text-sm text-navy-400">
+            {filter === "open"
+              ? "Nothing waiting to be billed. Add a work item when you start something billable."
+              : filter === "billed"
+                ? "Nothing invoiced yet."
+                : "No work items yet."}
+          </p>
+        ) : (
+          visible.map((item) => (
+            <WorkItemRow key={item.id} clientId={clientId} item={item} defaultHourlyRate={defaultHourlyRate} />
+          ))
+        )}
+      </div>
+    </SectionPanel>
+  );
+}

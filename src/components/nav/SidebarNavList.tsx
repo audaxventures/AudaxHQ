@@ -4,8 +4,8 @@ import { NavLink } from "@/components/nav/NavLink";
 import { cn } from "@/lib/cn";
 import type { SessionRole } from "@/lib/types";
 
-/** Revenue Tracking (under the Finance nav entry) holds owner-only client billing data — team members land on the Hour & Cost Tracker instead (proxy.ts also blocks direct navigation to /invoices as a second layer). */
-const FINANCE_HREF = "/invoices";
+/** Billing (under the Finance nav entry) holds owner-only client billing data — team members land on the Hour & Cost Tracker instead (proxy.ts also blocks direct navigation to /billing and /invoices as a second layer). */
+const FINANCE_HREF = "/billing";
 const FINANCE_HREF_FOR_TEAM_MEMBER = "/tracker";
 
 function getGroup(link: Record<string, unknown>): string | undefined {

@@ -1,6 +1,11 @@
 export type ClientType = "PROJECT" | "RECURRING";
 export type ClientStatus = "ACTIVE" | "PAUSED" | "CHURNED";
-export type InvoiceStatus = "NOT_INVOICED" | "INVOICED" | "PAID";
+/**
+ * Lifecycle of a billing work item (stored in the `invoices` table):
+ * NOT_INVOICED ("In progress") → READY_TO_INVOICE → INVOICED → PAID (optional).
+ * Only INVOICED and PAID count as revenue — see BILLED_INVOICE_STATUSES.
+ */
+export type InvoiceStatus = "NOT_INVOICED" | "READY_TO_INVOICE" | "INVOICED" | "PAID";
 export type InvoiceType = "FIXED" | "HOURLY";
 export type LeadStatus =
   | "NEW"
@@ -71,7 +76,11 @@ export interface Invoice {
   invoiceType: InvoiceType;
   hours: string | null;
   hourlyRate: string | null;
+  /** How many hours the work is expected to take — compared against `hours` (billable) to flag overruns. Optional. */
+  estimatedHours: string | null;
   description: string | null;
+  /** Optional reference to the invoice in the accounting software, e.g. "INV-1042". */
+  invoiceRef: string | null;
   status: InvoiceStatus;
   invoicedDate: string | null;
   paidDate: string | null;
@@ -671,10 +680,20 @@ export const CLIENT_TYPE_LABELS: Record<ClientType, string> = {
 export const CLIENT_TYPE_ORDER: ClientType[] = ["PROJECT", "RECURRING"];
 
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
-  NOT_INVOICED: "Not invoiced",
+  NOT_INVOICED: "In progress",
+  READY_TO_INVOICE: "Ready to invoice",
   INVOICED: "Invoiced",
   PAID: "Paid",
 };
+
+export const INVOICE_STATUS_ORDER: InvoiceStatus[] = ["NOT_INVOICED", "READY_TO_INVOICE", "INVOICED", "PAID"];
+
+/** The statuses that count as revenue (actually billed to the client). NOT_INVOICED and READY_TO_INVOICE are unbilled work, never revenue. */
+export const BILLED_INVOICE_STATUSES: InvoiceStatus[] = ["INVOICED", "PAID"];
+
+export function isBilledStatus(status: InvoiceStatus): boolean {
+  return status === "INVOICED" || status === "PAID";
+}
 
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   NEW: "New",

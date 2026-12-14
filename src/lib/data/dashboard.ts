@@ -3,7 +3,7 @@ import { ensureRecurringInvoicesForAllActiveClients } from "@/lib/data/clients";
 import { listHotFollowUps, type HotFollowUp } from "@/lib/data/followups";
 import { getLeadPipelineSummary, type LeadPipelineSummary } from "@/lib/data/leads";
 import { getBusinessToday } from "@/lib/data/businesses";
-import { getRevenueSummary, monthBounds } from "@/lib/data/revenue";
+import { getBillingSummary, type BillingSummary } from "@/lib/data/billing";
 import type { Client, ClientType, Task, TaskOwner, TaskPriority, TaskStatus, TaskType } from "@/lib/types";
 
 export interface AttentionFlag {
@@ -15,10 +15,8 @@ export interface AttentionFlag {
 export interface DashboardData {
   projectClients: Client[];
   recurringClients: Client[];
-  /** Everything invoiced (sent or paid, not draft) dated within the current calendar month — matches the Revenue Tracking page's "Total billed" figure, not just what's been collected so far. Null for team members — client billing is hidden from them entirely. */
-  thisMonthRevenue: number | null;
-  /** Same calculation, prior calendar month — shown as a small comparison figure next to thisMonthRevenue. */
-  lastMonthRevenue: number | null;
+  /** Work waiting to be invoiced / still in progress — the dashboard's billing reminder card. Null for team members — client billing is hidden from them entirely. */
+  billing: BillingSummary | null;
   hotFollowUps: HotFollowUp[];
   attentionFlags: AttentionFlag[];
   /** Up to 8 open to-dos, sorted overdue-first, then by priority (high to low), then by soonest due date — the extra headroom past the 5 actually shown lets the card's "Overdue" toggle filter without a second round trip. */
@@ -79,8 +77,7 @@ export async function getDashboardData(
 
   const [
     activeRows,
-    thisMonthSummary,
-    lastMonthSummary,
+    billing,
     hotFollowUps,
     staleInvoiceRows,
     todoRows,
@@ -95,12 +92,7 @@ export async function getDashboardData(
         and (${accessibleClientIds ?? null}::uuid[] is null or id = any(${accessibleClientIds ?? null}::uuid[]))
       order by company_name asc
     `,
-    isOwner
-      ? getRevenueSummary(businessId, { dateFrom: monthBounds(today, 0).from, dateTo: monthBounds(today, 0).to })
-      : Promise.resolve(null),
-    isOwner
-      ? getRevenueSummary(businessId, { dateFrom: monthBounds(today, 1).from, dateTo: monthBounds(today, 1).to })
-      : Promise.resolve(null),
+    isOwner ? getBillingSummary(businessId) : Promise.resolve(null),
     listHotFollowUps(businessId, today, accessibleClientIds),
     isOwner
       ? sql`
@@ -108,7 +100,7 @@ export async function getDashboardData(
           from invoices i
           join clients c on c.id = i.client_id
           where i.business_id = ${businessId} and c.status = 'ACTIVE'
-            and i.status = 'NOT_INVOICED'
+            and i.status in ('NOT_INVOICED', 'READY_TO_INVOICE')
             and i.period_year = extract(year from ${today}::date)
             and i.period_month = extract(month from ${today}::date)
             and extract(day from ${today}::date) > 15
@@ -165,15 +157,12 @@ export async function getDashboardData(
   const projectClients = activeClients.filter((c) => c.type === "PROJECT");
   const recurringClients = activeClients.filter((c) => c.type === "RECURRING");
 
-  const thisMonthRevenue = thisMonthSummary?.totalBilled ?? null;
-  const lastMonthRevenue = lastMonthSummary?.totalBilled ?? null;
-
   const attentionFlags: AttentionFlag[] = [];
   for (const row of staleInvoiceRows) {
     const r = row as Record<string, unknown>;
     attentionFlags.push({
       type: "invoice",
-      message: `${r.client_name} — this month's invoice isn't marked sent yet`,
+      message: `${r.client_name} — this month's retainer hasn't been invoiced yet`,
       href: `/clients/${r.client_id}`,
     });
   }
@@ -212,8 +201,7 @@ export async function getDashboardData(
   return {
     projectClients: projectClients.map(sanitizeClientRate),
     recurringClients: recurringClients.map(sanitizeClientRate),
-    thisMonthRevenue,
-    lastMonthRevenue,
+    billing,
     hotFollowUps,
     attentionFlags,
     todoSnapshot,

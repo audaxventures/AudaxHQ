@@ -43,8 +43,8 @@ export interface RevenueSummary {
 /**
  * Revenue is always attributed by `invoiced_date`, never `created_at` or
  * `paid_date` — a client's April invoice paid in May still counts as April
- * revenue. `NOT_INVOICED` drafts are excluded entirely (they're not real
- * revenue yet, sent or otherwise).
+ * revenue. Only INVOICED and PAID count — `NOT_INVOICED` (in progress) and
+ * `READY_TO_INVOICE` work isn't real revenue yet.
  */
 export async function getRevenueSummary(businessId: string, filters: RevenueFilters = {}): Promise<RevenueSummary> {
   const rows = await sql`
@@ -53,7 +53,7 @@ export async function getRevenueSummary(businessId: string, filters: RevenueFilt
       coalesce(sum(i.amount) filter (where i.status = 'INVOICED'), 0) as unpaid
     from invoices i
     where i.business_id = ${businessId}
-      and i.status <> 'NOT_INVOICED'
+      and i.status in ('INVOICED', 'PAID')
       and (${filters.clientId ?? null}::uuid is null or i.client_id = ${filters.clientId ?? null})
       and (${filters.dateFrom ?? null}::date is null or i.invoiced_date >= ${filters.dateFrom ?? null}::date)
       and (${filters.dateTo ?? null}::date is null or i.invoiced_date <= ${filters.dateTo ?? null}::date)
@@ -120,7 +120,7 @@ export async function getRevenueByWorkType(businessId: string, filters: RevenueF
     from invoices i
     left join work_types wt on wt.id = i.work_type_id
     where i.business_id = ${businessId}
-      and i.status <> 'NOT_INVOICED'
+      and i.status in ('INVOICED', 'PAID')
       and (${filters.clientId ?? null}::uuid is null or i.client_id = ${filters.clientId ?? null})
       and (${filters.dateFrom ?? null}::date is null or i.invoiced_date >= ${filters.dateFrom ?? null}::date)
       and (${filters.dateTo ?? null}::date is null or i.invoiced_date <= ${filters.dateTo ?? null}::date)
@@ -150,7 +150,7 @@ export async function getRevenueByClient(businessId: string, filters: Omit<Reven
     from invoices i
     join clients c on c.id = i.client_id
     where i.business_id = ${businessId}
-      and i.status <> 'NOT_INVOICED'
+      and i.status in ('INVOICED', 'PAID')
       and (${filters.dateFrom ?? null}::date is null or i.invoiced_date >= ${filters.dateFrom ?? null}::date)
       and (${filters.dateTo ?? null}::date is null or i.invoiced_date <= ${filters.dateTo ?? null}::date)
     group by c.id, c.company_name, c.color
@@ -182,7 +182,7 @@ export async function getRecurringVsProjectSplit(businessId: string, filters: Re
     from invoices i
     join clients c on c.id = i.client_id
     where i.business_id = ${businessId}
-      and i.status <> 'NOT_INVOICED'
+      and i.status in ('INVOICED', 'PAID')
       and (${filters.clientId ?? null}::uuid is null or i.client_id = ${filters.clientId ?? null})
       and (${filters.dateFrom ?? null}::date is null or i.invoiced_date >= ${filters.dateFrom ?? null}::date)
       and (${filters.dateTo ?? null}::date is null or i.invoiced_date <= ${filters.dateTo ?? null}::date)
@@ -224,7 +224,7 @@ export async function listInvoicesForReport(businessId: string, today: string, f
     join clients c on c.id = i.client_id
     left join work_types wt on wt.id = i.work_type_id
     where i.business_id = ${businessId}
-      and i.status <> 'NOT_INVOICED'
+      and i.status in ('INVOICED', 'PAID')
       and (${filters.clientId ?? null}::uuid is null or i.client_id = ${filters.clientId ?? null})
       and (${filters.dateFrom ?? null}::date is null or i.invoiced_date >= ${filters.dateFrom ?? null}::date)
       and (${filters.dateTo ?? null}::date is null or i.invoiced_date <= ${filters.dateTo ?? null}::date)

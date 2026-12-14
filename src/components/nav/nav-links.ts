@@ -16,15 +16,15 @@ export const NAV_LINKS = [
   // entry (icon: "calendar") if that changes.
   { href: "/follow-ups", label: "Follow-ups", icon: "followUps", group: "Operations" },
   {
-    href: "/invoices",
+    href: "/billing",
     label: "Finance & Time",
     tabLabel: "Finance & Time",
     icon: "finance",
     group: "Operations",
-    // Revenue Tracking and Hour & Cost Tracker live under one Finance nav
+    // Billing, Revenue report and Hours & costs live under one Finance nav
     // entry with an in-page tab switcher — the sidebar link should read as
-    // active on either sub-page, not just the one its href points to.
-    matchPrefixes: ["/invoices", "/tracker"],
+    // active on any sub-page, not just the one its href points to.
+    matchPrefixes: ["/billing", "/invoices", "/tracker"],
   },
   { href: "/todos", label: "To-Dos", icon: "todos", group: "Operations" },
 ] as const;

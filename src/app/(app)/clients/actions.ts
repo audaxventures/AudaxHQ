@@ -215,8 +215,10 @@ const invoiceSchema = z.object({
   amount: z.coerce.number().min(0).optional(),
   hours: z.coerce.number().min(0).optional(),
   hourlyRate: z.coerce.number().min(0).optional(),
+  estimatedHours: z.coerce.number().min(0).optional(),
   description: z.string().optional(),
-  status: z.enum(["NOT_INVOICED", "INVOICED", "PAID"]),
+  invoiceRef: z.string().trim().optional(),
+  status: z.enum(["NOT_INVOICED", "READY_TO_INVOICE", "INVOICED", "PAID"]),
   invoicedDate: z.string().optional(),
   paidDate: z.string().optional(),
 });
@@ -228,8 +230,10 @@ function parseInvoiceForm(formData: FormData) {
     amount: formData.get("amount") || undefined,
     hours: formData.get("hours") || undefined,
     hourlyRate: formData.get("hourlyRate") || undefined,
+    estimatedHours: formData.get("estimatedHours") || undefined,
     description: formData.get("description") || undefined,
-    status: formData.get("status"),
+    invoiceRef: formData.get("invoiceRef") || undefined,
+    status: formData.get("status") || "NOT_INVOICED",
     invoicedDate: formData.get("invoicedDate") || undefined,
     paidDate: formData.get("paidDate") || undefined,
   });
@@ -237,15 +241,19 @@ function parseInvoiceForm(formData: FormData) {
   const shared = {
     label: parsed.label,
     description: parsed.description ?? null,
+    invoiceRef: parsed.invoiceRef || null,
+    estimatedHours: parsed.estimatedHours ?? null,
     status: parsed.status,
     invoicedDate: parsed.invoicedDate ?? null,
     paidDate: parsed.paidDate ?? null,
   };
 
   if (parsed.invoiceType === "HOURLY") {
-    const hours = parsed.hours ?? 0;
+    // Hours can be left blank while work is just starting — the item then
+    // sits at $0 until billable hours are filled in.
+    const hours = parsed.hours ?? null;
     const hourlyRate = parsed.hourlyRate ?? 0;
-    return { ...shared, invoiceType: "HOURLY" as const, hours, hourlyRate, amount: hours * hourlyRate };
+    return { ...shared, invoiceType: "HOURLY" as const, hours, hourlyRate, amount: (hours ?? 0) * hourlyRate };
   }
 
   return { ...shared, invoiceType: "FIXED" as const, hours: null, hourlyRate: null, amount: parsed.amount ?? 0 };
@@ -262,8 +270,11 @@ function backfillInvoiceDates<T extends { status: string; invoicedDate: string |
   input: T,
   today: string
 ): T {
-  const invoicedDate = (input.status === "INVOICED" || input.status === "PAID") && !input.invoicedDate ? today : input.invoicedDate;
-  const paidDate = input.status === "PAID" && !input.paidDate ? today : input.paidDate;
+  const billed = input.status === "INVOICED" || input.status === "PAID";
+  // Unbilled work (In progress / Ready to invoice) never carries billing
+  // dates, and only PAID carries a paid date — same rule as setInvoiceStatus.
+  const invoicedDate = billed ? input.invoicedDate || today : null;
+  const paidDate = input.status === "PAID" ? input.paidDate || today : null;
   return { ...input, invoicedDate, paidDate };
 }
 
@@ -285,7 +296,32 @@ export async function addInvoice(clientId: string, formData: FormData) {
     workTypeId: workType?.workTypeId ?? null,
     workTypeOther: workType?.workTypeOther ?? null,
   });
+  revalidateBilling(clientId);
+}
+
+/** Adds a work item from the cross-client Billing page, where the client is picked in the form itself rather than bound up front. */
+export async function addWorkItemForClient(formData: FormData) {
+  const clientId = String(formData.get("clientId") ?? "");
+  if (!clientId) throw new Error("Pick a client for this work item.");
+  await addInvoice(clientId, formData);
+}
+
+/**
+ * One-click status change (In progress → Ready to invoice → Invoiced → Paid)
+ * from the Billing views — see setInvoiceStatus for how the invoiced/paid
+ * dates follow the status.
+ */
+export async function setWorkItemStatus(clientId: string, invoiceId: string, status: string) {
+  const user = await requireOwnerClientAccess(clientId);
+  const parsed = invoiceSchema.shape.status.parse(status);
+  const today = await getBusinessToday(user.businessId);
+  await clients.setInvoiceStatus(invoiceId, user.businessId, parsed, today);
+  revalidateBilling(clientId);
+}
+
+function revalidateBilling(clientId: string) {
   revalidatePath(`/clients/${clientId}`);
+  revalidatePath("/billing");
   revalidatePath("/invoices");
   revalidatePath("/");
 }
@@ -324,8 +360,11 @@ export async function generateHourlyInvoiceFromUnbilledHours(clientId: string, f
     invoiceType: "HOURLY",
     hours: totalHours,
     hourlyRate: rate,
+    estimatedHours: null,
     description: null,
-    status: "NOT_INVOICED",
+    invoiceRef: null,
+    // Bundling hours into an item means the work is done and waiting to be billed.
+    status: "READY_TO_INVOICE",
     invoicedDate: null,
     paidDate: null,
     workTypeId: workType?.workTypeId ?? null,
@@ -333,10 +372,8 @@ export async function generateHourlyInvoiceFromUnbilledHours(clientId: string, f
   });
   await costEntries.markTimeEntriesBilled(user.businessId, clientId, selected.map((e) => e.id), invoice.id);
 
-  revalidatePath(`/clients/${clientId}`);
-  revalidatePath("/invoices");
+  revalidateBilling(clientId);
   revalidatePath("/tracker");
-  revalidatePath("/");
 }
 
 export async function updateInvoice(clientId: string, invoiceId: string, formData: FormData) {
@@ -344,14 +381,11 @@ export async function updateInvoice(clientId: string, invoiceId: string, formDat
   const today = await getBusinessToday(user.businessId);
   const input = backfillInvoiceDates(parseInvoiceForm(formData), today);
   await clients.updateInvoice(invoiceId, user.businessId, input);
-  revalidatePath(`/clients/${clientId}`);
-  revalidatePath("/invoices");
-  revalidatePath("/");
+  revalidateBilling(clientId);
 }
 
 export async function deleteInvoice(clientId: string, invoiceId: string) {
   const user = await requireOwnerClientAccess(clientId);
   await clients.deleteInvoice(invoiceId, user.businessId);
-  revalidatePath(`/clients/${clientId}`);
-  revalidatePath("/");
+  revalidateBilling(clientId);
 }
