@@ -194,7 +194,7 @@ export default async function ClientDetailPage({
   const clientSectionTabs: SectionTab[] = [
     {
       key: "details",
-      label: "Client info",
+      label: "Info",
       icon: <IdCard size={15} />,
       color: "navy",
       count: 0,
@@ -202,7 +202,7 @@ export default async function ClientDetailPage({
     },
     {
       key: "follow-ups",
-      label: "Tasks & Follow-ups",
+      label: "Tasks",
       icon: <CalendarClock size={15} />,
       color: "burnt",
       count: client.followUps.length + client.tasks.length,
@@ -227,7 +227,7 @@ export default async function ClientDetailPage({
     },
     {
       key: "meetings-notes",
-      label: "Meeting Notes",
+      label: "Notes",
       icon: <NotebookPen size={15} />,
       color: "violet",
       count: client.meetingNotes.length,
@@ -243,7 +243,7 @@ export default async function ClientDetailPage({
     },
     {
       key: "documents",
-      label: "Documents & Links",
+      label: "Uploads",
       icon: <FileText size={15} />,
       color: "blue",
       count: client.documents.length + client.links.length,
@@ -256,7 +256,7 @@ export default async function ClientDetailPage({
     },
     {
       key: "discussion-notes",
-      label: "Notes & Activity",
+      label: "Activity",
       icon: <StickyNote size={15} />,
       color: "slate",
       count: client.notes.length,
@@ -266,7 +266,7 @@ export default async function ClientDetailPage({
       ? [
           {
             key: "finance",
-            label: "Billing & Hours",
+            label: "Billing",
             icon: <DollarSign size={15} />,
             color: "gold" as const,
             count:

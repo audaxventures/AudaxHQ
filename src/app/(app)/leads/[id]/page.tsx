@@ -156,7 +156,7 @@ export default async function LeadDetailPage({
   const leadSectionTabs: SectionTab[] = [
     {
       key: "details",
-      label: "Lead info",
+      label: "Info",
       icon: <IdCard size={15} />,
       color: "navy",
       count: 0,
@@ -164,7 +164,7 @@ export default async function LeadDetailPage({
     },
     {
       key: "follow-ups",
-      label: "Tasks & Follow-ups",
+      label: "Tasks",
       icon: <CalendarClock size={15} />,
       color: "burnt",
       count: lead.followUps.length + lead.tasks.length,
@@ -189,7 +189,7 @@ export default async function LeadDetailPage({
     },
     {
       key: "meetings-notes",
-      label: "Meeting Notes",
+      label: "Notes",
       icon: <NotebookPen size={15} />,
       color: "violet",
       count: lead.meetingNotes.length,
@@ -213,7 +213,7 @@ export default async function LeadDetailPage({
     },
     {
       key: "discussion-notes",
-      label: "Notes & Activity",
+      label: "Activity",
       icon: <StickyNote size={15} />,
       color: "slate",
       count: lead.notes.length,
