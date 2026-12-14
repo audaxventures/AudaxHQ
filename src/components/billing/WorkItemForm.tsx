@@ -84,6 +84,8 @@ export function WorkItemForm({
   const [status, setStatus] = useState<InvoiceStatus>(item?.status ?? (quote ? "QUOTE_DRAFT" : "NOT_INVOICED"));
   const [estimate, setEstimate] = useState<string>(item?.estimatedHours ?? "");
   const isQuote = isQuoteStatus(status);
+  // Accepted but not started is still priced like the quote: no billable hours yet.
+  const isPricedAsQuote = isQuote || status === "ACCEPTED";
   const hourlyTotal = (Number(hours) || 0) * (Number(rate) || 0);
   const hourlyQuote = (Number(estimate) || 0) * (Number(rate) || 0);
   const hoursFromLog = (item?.timeEntryCount ?? 0) > 0;
@@ -157,7 +159,7 @@ export function WorkItemForm({
         {invoiceType === "HOURLY" ? (
           <>
             {/* A quote has no billable hours yet — it's priced on estimated hours × rate. */}
-            {!isQuote && (
+            {!isPricedAsQuote && (
               <FieldGroup>
                 <Label htmlFor={`${idp}-hours`}>Billable hours</Label>
                 <Input
@@ -192,7 +194,7 @@ export function WorkItemForm({
           </>
         ) : (
           <FieldGroup>
-            <Label htmlFor={`${idp}-amount`}>{isQuote ? "Quoted fee ($)" : "Fee ($)"}</Label>
+            <Label htmlFor={`${idp}-amount`}>{isPricedAsQuote ? "Quoted fee ($)" : "Fee ($)"}</Label>
             <Input
               id={`${idp}-amount`}
               name="amount"
@@ -205,7 +207,7 @@ export function WorkItemForm({
           </FieldGroup>
         )}
         <FieldGroup>
-          <Label htmlFor={`${idp}-est`} required={isQuote && invoiceType === "HOURLY"}>
+          <Label htmlFor={`${idp}-est`} required={isPricedAsQuote && invoiceType === "HOURLY"}>
             Estimated hours
           </Label>
           <Input
@@ -216,19 +218,19 @@ export function WorkItemForm({
             min="0"
             value={estimate}
             onChange={(e) => setEstimate(e.target.value)}
-            placeholder={isQuote && invoiceType === "HOURLY" ? "0" : "Optional"}
-            required={isQuote && invoiceType === "HOURLY"}
+            placeholder={isPricedAsQuote && invoiceType === "HOURLY" ? "0" : "Optional"}
+            required={isPricedAsQuote && invoiceType === "HOURLY"}
           />
         </FieldGroup>
       </div>
 
-      {invoiceType === "HOURLY" && isQuote && (
+      {invoiceType === "HOURLY" && isPricedAsQuote && (
         <p className="text-xs text-navy-500">
           Quote: <span className="font-semibold text-navy-900">{formatCurrency(hourlyQuote)}</span>
-          {" — estimated hours × rate. Once accepted, billable hours come from the time you log."}
+          {" — estimated hours × rate. Once the work starts, billable hours come from the time you log."}
         </p>
       )}
-      {invoiceType === "HOURLY" && !isQuote && (
+      {invoiceType === "HOURLY" && !isPricedAsQuote && (
         <p className="text-xs text-navy-500">
           To bill: <span className="font-semibold text-navy-900">{formatCurrency(hourlyTotal)}</span>
           {!hours && " — fill in billable hours, or use Log time on the item as the work happens."}
@@ -252,6 +254,7 @@ export function WorkItemForm({
               ))}
             </optgroup>
             <optgroup label={isQuoteStatus(item?.status ?? status) ? "Accepted — billable work" : "Billable work"}>
+              <option value="ACCEPTED">{INVOICE_STATUS_LABELS.ACCEPTED} — not started yet</option>
               {INVOICE_STATUS_ORDER.map((s) => (
                 <option key={s} value={s}>
                   {INVOICE_STATUS_LABELS[s]}

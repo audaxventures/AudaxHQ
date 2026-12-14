@@ -5,15 +5,16 @@ import { FileText, Plus } from "lucide-react";
 import { SectionPanel } from "@/components/ui/SectionPanel";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { quoteValue, type Invoice } from "@/lib/types";
+import { acceptedValue, quoteValue, type Invoice } from "@/lib/types";
 import type { WorkItemTimeEntry } from "@/lib/data/billing";
 import { WorkItemForm } from "@/components/billing/WorkItemForm";
 import { WorkItemRow } from "@/components/billing/WorkItemRow";
 
-type Filter = "open" | "quotes" | "billed" | "all";
+type Filter = "open" | "accepted" | "quotes" | "billed" | "all";
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "open", label: "To bill" },
+  { key: "accepted", label: "Accepted" },
   { key: "quotes", label: "Quotes" },
   { key: "billed", label: "Invoiced" },
   { key: "all", label: "All" },
@@ -38,7 +39,7 @@ function SummaryTile({ label, amount, count, accent }: { label: string; amount: 
 
 /**
  * A client's billable work, on the client page's Billing tab: what's been
- * quoted, what's in progress, what's ready to be invoiced (the reminder), and
+ * quoted, what's been accepted but not started yet, what's in progress, what's ready to be invoiced (the reminder), and
  * what's already been invoiced. Not an invoicing tool — invoices themselves are created in
  * the accounting software; this tracks what still needs to be billed.
  */
@@ -75,6 +76,8 @@ export function WorkItemsPanel({
   const billed = items.filter((i) => i.status === "INVOICED" || i.status === "PAID");
   const openQuotes = items.filter((i) => i.status === "QUOTE_SENT" || i.status === "QUOTE_DRAFT");
   const pastQuotes = items.filter((i) => i.status === "QUOTE_DECLINED" || i.status === "QUOTE_EXPIRED");
+  // Agreed but not started (the client may want to wait) — queued, not yet work to bill.
+  const accepted = items.filter((i) => i.status === "ACCEPTED");
   const sum = (list: Invoice[]) => list.reduce((s, i) => s + Number(i.amount), 0);
 
   // Ready-to-invoice first (the reminder), then in-progress work. Quotes:
@@ -82,6 +85,8 @@ export function WorkItemsPanel({
   const visible =
     filter === "open"
       ? [...ready, ...retainersToInvoice, ...inProgress]
+      : filter === "accepted"
+        ? accepted
       : filter === "quotes"
         ? [
             ...openQuotes.filter((i) => i.status === "QUOTE_SENT"),
@@ -122,9 +127,14 @@ export function WorkItemsPanel({
         )
       }
     >
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <SummaryTile label="Ready to invoice" amount={sum(ready)} count={ready.length} accent />
         <SummaryTile label="In progress" amount={sum(inProgress)} count={inProgress.length} />
+        <SummaryTile
+          label="Accepted, not started"
+          amount={accepted.reduce((s, i) => s + acceptedValue(i), 0)}
+          count={accepted.length}
+        />
         <SummaryTile
           label="Open quotes"
           amount={openQuotes.reduce((s, i) => s + quoteValue(i), 0)}
@@ -165,6 +175,8 @@ export function WorkItemsPanel({
           <p className="py-4 text-sm text-navy-400">
             {filter === "open"
               ? "Nothing waiting to be billed. Add a work item when you start something billable."
+              : filter === "accepted"
+                ? "Nothing accepted and waiting to start. When a client accepts a quote, it waits here until you use Start work."
               : filter === "quotes"
                 ? "No quotes yet. Use New quote to keep track of work you've proposed to this client."
                 : filter === "billed"

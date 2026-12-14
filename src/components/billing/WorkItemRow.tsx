@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Check, Clock, ChevronRight, Pencil, Trash2, X } from "lucide-react";
+import { useRef, useState, useTransition } from "react";
+import { Check, Clock, ChevronRight, Paperclip, Pencil, Play, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { formatCurrency, formatDate, formatDateInput } from "@/lib/format";
 import { Input, Label } from "@/components/ui/Field";
@@ -12,6 +12,7 @@ import {
   QUOTE_FOLLOW_UP_DAYS,
   QUOTE_STATUS_ORDER,
   READY_TO_INVOICE_NUDGE_DAYS,
+  acceptedValue,
   daysSince,
   isQuoteStatus,
   quoteValue,
@@ -19,7 +20,16 @@ import {
   type InvoiceStatus,
 } from "@/lib/types";
 import type { WorkItemTimeEntry } from "@/lib/data/billing";
-import { deleteInvoice, deleteWorkItemTimeEntry, logTimeOnWorkItem, setWorkItemStatus } from "@/app/(app)/clients/actions";
+import {
+  deleteInvoice,
+  deleteWorkItemTimeEntry,
+  getWorkItemProposalUrl,
+  logTimeOnWorkItem,
+  removeWorkItemProposal,
+  setWorkItemStatus,
+  uploadWorkItemProposal,
+} from "@/app/(app)/clients/actions";
+import { ALLOWED_DOCUMENT_EXTENSIONS, MAX_DOCUMENT_SIZE_BYTES, getFileExtension } from "@/lib/documents";
 import { WorkItemForm } from "@/components/billing/WorkItemForm";
 
 const STATUS_PILL_CLASSES: Record<InvoiceStatus, string> = {
@@ -27,6 +37,7 @@ const STATUS_PILL_CLASSES: Record<InvoiceStatus, string> = {
   QUOTE_SENT: "border-violet-100 bg-violet-100 text-violet-600",
   QUOTE_DECLINED: "border-brick-100 bg-brick-100 text-brick-600",
   QUOTE_EXPIRED: "border-slate-100 bg-slate-100 text-slate-600",
+  ACCEPTED: "border-blue-100 bg-blue-100 text-blue-600",
   NOT_INVOICED: "border-navy-200 bg-white text-navy-700",
   READY_TO_INVOICE: "border-burnt-300 bg-burnt-100 text-burnt-700",
   INVOICED: "border-sage-100 bg-sage-100 text-sage-600",
@@ -36,8 +47,10 @@ const STATUS_PILL_CLASSES: Record<InvoiceStatus, string> = {
 /**
  * The one-click status control — a native select styled as a status pill, so
  * changing status never needs the edit form. A quote offers the quote
- * statuses plus "Accepted", which moves it into billable work (In progress);
- * a work item offers the work statuses.
+ * statuses plus "Accepted" (agreed, not started yet) and "In progress"
+ * (accepted and already underway); an accepted item offers Accepted plus the
+ * work statuses, or going back to Quote sent; a work item offers the work
+ * statuses.
  */
 export function WorkItemStatusSelect({ clientId, item }: { clientId: string; item: Invoice }) {
   const [pending, startTransition] = useTransition();
@@ -68,7 +81,18 @@ export function WorkItemStatusSelect({ clientId, item }: { clientId: string; ite
               {INVOICE_STATUS_LABELS[s]}
             </option>
           ))}
-          <option value="NOT_INVOICED">Accepted</option>
+          <option value="ACCEPTED">{INVOICE_STATUS_LABELS.ACCEPTED}</option>
+          <option value="NOT_INVOICED">Accepted — in progress</option>
+        </>
+      ) : item.status === "ACCEPTED" ? (
+        <>
+          <option value="QUOTE_SENT">{INVOICE_STATUS_LABELS.QUOTE_SENT}</option>
+          <option value="ACCEPTED">{INVOICE_STATUS_LABELS.ACCEPTED}</option>
+          {INVOICE_STATUS_ORDER.map((s) => (
+            <option key={s} value={s}>
+              {INVOICE_STATUS_LABELS[s]}
+            </option>
+          ))}
         </>
       ) : item.periodMonth !== null ? (
         // A monthly retainer is never "work in progress" — it's just whether this month's invoice has gone out and been paid.
@@ -91,7 +115,7 @@ export function WorkItemStatusSelect({ clientId, item }: { clientId: string; ite
 
 function hoursSummary(item: Invoice): { text: string; over: boolean } | null {
   const est = item.estimatedHours !== null ? Number(item.estimatedHours) : null;
-  if (isQuoteStatus(item.status)) {
+  if (isQuoteStatus(item.status) || item.status === "ACCEPTED") {
     // A quote has no billable hours yet — show what's being proposed.
     if (item.invoiceType === "HOURLY") return { text: `${est ?? 0}h × ${formatCurrency(item.hourlyRate ?? 0)}/hr`, over: false };
     return est === null ? null : { text: `est. ${est}h`, over: false };
@@ -196,6 +220,103 @@ function TimeLogList({ clientId, entries, canEdit }: { clientId: string; entries
   );
 }
 
+/**
+ * The proposal document attached to a work item (usually a quote): a
+ * download link with a remove button once attached, otherwise an "Attach
+ * proposal" button that opens the file picker and uploads straight away.
+ */
+function ProposalControl({ clientId, item, canAttach }: { clientId: string; item: Invoice; canAttach: boolean }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  if (!item.proposalFileName && !canAttach) return null;
+
+  function upload(file: File) {
+    setError(null);
+    if (file.size > MAX_DOCUMENT_SIZE_BYTES) return setError("File is too large (25MB max).");
+    if (!ALLOWED_DOCUMENT_EXTENSIONS.includes(getFileExtension(file.name))) return setError("That file type isn't supported.");
+    const formData = new FormData();
+    formData.set("file", file);
+    startTransition(async () => {
+      try {
+        await uploadWorkItemProposal(clientId, item.id, formData);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Couldn't attach that file.");
+      }
+    });
+  }
+
+  async function download() {
+    setError(null);
+    try {
+      const url = await getWorkItemProposalUrl(clientId, item.id);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't download the proposal.");
+    }
+  }
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+      <input
+        ref={inputRef}
+        type="file"
+        className="hidden"
+        accept={ALLOWED_DOCUMENT_EXTENSIONS.map((ext) => `.${ext}`).join(",")}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) upload(file);
+        }}
+      />
+      {item.proposalFileName ? (
+        <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-navy-100 bg-cream-100/60 py-0.5 pr-1 pl-2.5 text-navy-600">
+          <Paperclip size={12} className="shrink-0 text-navy-400" />
+          <button
+            type="button"
+            onClick={download}
+            title="Download the proposal"
+            className="truncate font-medium hover:text-navy-900 hover:underline underline-offset-2 cursor-pointer"
+          >
+            {item.proposalFileName}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => inputRef.current?.click()}
+            className="shrink-0 px-1 text-navy-400 hover:text-navy-700 cursor-pointer disabled:opacity-50"
+          >
+            {pending ? "Uploading…" : "Replace"}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              if (!window.confirm(`Remove ${item.proposalFileName} from "${item.label}"?`)) return;
+              startTransition(async () => removeWorkItemProposal(clientId, item.id));
+            }}
+            className="shrink-0 p-0.5 text-navy-300 hover:text-brick-600 cursor-pointer disabled:opacity-50"
+            aria-label="Remove proposal"
+          >
+            <X size={12} />
+          </button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => inputRef.current?.click()}
+          className="inline-flex items-center gap-1 text-navy-400 hover:text-navy-700 cursor-pointer disabled:opacity-50"
+        >
+          <Paperclip size={12} /> {pending ? "Uploading…" : "Attach proposal"}
+        </button>
+      )}
+      {error && <span className="text-brick-600">{error}</span>}
+    </div>
+  );
+}
+
 export function WorkItemRow({
   clientId,
   item,
@@ -219,6 +340,7 @@ export function WorkItemRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [accepting, startAccept] = useTransition();
+  const [starting, startStart] = useTransition();
   const [logging, setLogging] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [, startTransition] = useTransition();
@@ -240,16 +362,19 @@ export function WorkItemRow({
   const isBilled = item.status === "INVOICED" || item.status === "PAID";
   const isQuote = isQuoteStatus(item.status);
   const isOpenQuote = item.status === "QUOTE_DRAFT" || item.status === "QUOTE_SENT";
-  const canLogTime = item.invoiceType === "HOURLY" && !isBilled && !isQuote;
+  const isAccepted = item.status === "ACCEPTED";
+  const canLogTime = item.invoiceType === "HOURLY" && !isBilled && !isQuote && !isAccepted;
+  // Accepted, waiting to start: how long it's been queued since the client said yes.
+  const daysWaiting = isAccepted ? daysSince(item.quoteDecidedDate ?? item.statusChangedAt ?? item.createdAt, today) : null;
   const daysSent =
     item.status === "QUOTE_SENT" ? daysSince(item.quoteSentDate ?? item.statusChangedAt ?? item.createdAt, today) : null;
   const pastValidUntil =
     item.status === "QUOTE_SENT" && item.quoteValidUntil !== null && formatDateInput(item.quoteValidUntil) < today;
   const needsFollowUp = (daysSent !== null && daysSent >= quoteFollowUpDays) || pastValidUntil;
   // Accepted quotes keep what was quoted, so billed work can be compared to it.
-  const overQuote = !isQuote && item.quotedAmount !== null && Number(item.amount) > Number(item.quotedAmount);
+  const overQuote = !isQuote && !isAccepted && item.quotedAmount !== null && Number(item.amount) > Number(item.quotedAmount);
   const estimatedAmount =
-    !isQuote && item.invoiceType === "HOURLY" && !Number(item.hours) && item.estimatedHours && Number(item.hourlyRate)
+    !isQuote && !isAccepted && item.invoiceType === "HOURLY" && !Number(item.hours) && item.estimatedHours && Number(item.hourlyRate)
       ? Number(item.estimatedHours) * Number(item.hourlyRate)
       : null;
   const daysReady = item.status === "READY_TO_INVOICE" ? daysSince(item.statusChangedAt ?? item.createdAt, today) : null;
@@ -278,6 +403,12 @@ export function WorkItemRow({
               </span>
             )}
             {item.status === "QUOTE_DRAFT" && <span className="text-xs text-navy-400">Not sent yet</span>}
+            {daysWaiting !== null && (
+              <span className="text-xs text-navy-400">
+                {daysWaiting === 0 ? "Accepted today" : `Accepted ${daysWaiting} ${daysWaiting === 1 ? "day" : "days"} ago`}
+                {" — not started yet"}
+              </span>
+            )}
             {daysSent !== null && (
               <span className={cn("text-xs", needsFollowUp ? "font-semibold text-burnt-600" : "text-navy-400")}>
                 {daysSent === 0 ? "Sent today" : `Sent ${daysSent} ${daysSent === 1 ? "day" : "days"} ago`}
@@ -309,7 +440,7 @@ export function WorkItemRow({
                 {pastValidUntil ? "Expired" : "Valid until"} {formatDate(item.quoteValidUntil)}
               </span>
             )}
-            {item.quotedAmount !== null && !isQuote && (
+            {item.quotedAmount !== null && !isQuote && !isAccepted && (
               <span className={cn(overQuote ? "font-semibold text-brick-600" : "text-navy-400")}>
                 {summary && " · "}
                 Quoted {formatCurrency(item.quotedAmount)}
@@ -326,17 +457,30 @@ export function WorkItemRow({
             )}
           </p>
           {item.description && <p className="mt-1 text-xs text-navy-400 line-clamp-2">{item.description}</p>}
+          {/* Proposals belong with quotes; once work is underway, an already-attached one stays visible. */}
+          <ProposalControl clientId={clientId} item={item} canAttach={isQuote || isAccepted} />
         </div>
         <div className="flex flex-wrap items-center gap-3 sm:shrink-0 sm:flex-nowrap">
           {isOpenQuote && (
             <button
               type="button"
               disabled={accepting}
-              onClick={() => startAccept(async () => setWorkItemStatus(clientId, item.id, "NOT_INVOICED"))}
-              title="The client said yes — move this into billable work (In progress)"
+              onClick={() => startAccept(async () => setWorkItemStatus(clientId, item.id, "ACCEPTED"))}
+              title="The client said yes — mark it Accepted. Use Start work once the work begins."
               className="flex items-center gap-1 rounded-lg border border-sage-100 bg-sage-100 px-2.5 py-1 text-xs font-medium text-sage-600 hover:border-sage-600 cursor-pointer disabled:opacity-50"
             >
               <Check size={13} /> Accept
+            </button>
+          )}
+          {isAccepted && (
+            <button
+              type="button"
+              disabled={starting}
+              onClick={() => startStart(async () => setWorkItemStatus(clientId, item.id, "NOT_INVOICED"))}
+              title="The work has started — move this into In progress"
+              className="flex items-center gap-1 rounded-lg border border-blue-100 bg-blue-100 px-2.5 py-1 text-xs font-medium text-blue-600 hover:border-blue-600 cursor-pointer disabled:opacity-50"
+            >
+              <Play size={13} /> Start work
             </button>
           )}
           {canLogTime && !logging && (
@@ -350,9 +494,9 @@ export function WorkItemRow({
           )}
           <div className="text-right">
             <p className="font-heading text-base text-navy-900 tabular-nums">
-              {formatCurrency(isQuote ? quoteValue(item) : item.amount)}
+              {formatCurrency(isQuote ? quoteValue(item) : isAccepted ? acceptedValue(item) : item.amount)}
             </p>
-            {isQuote && <p className="text-[11px] text-navy-400">quoted</p>}
+            {(isQuote || isAccepted) && <p className="text-[11px] text-navy-400">quoted</p>}
             {estimatedAmount !== null && (
               <p className="text-[11px] text-navy-400 tabular-nums">est. {formatCurrency(estimatedAmount)}</p>
             )}

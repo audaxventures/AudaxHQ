@@ -2,7 +2,8 @@ export type ClientType = "PROJECT" | "RECURRING";
 export type ClientStatus = "ACTIVE" | "PAUSED" | "CHURNED";
 /**
  * Lifecycle of a billing work item (stored in the `invoices` table):
- * NOT_INVOICED ("In progress") → READY_TO_INVOICE → INVOICED → PAID (optional).
+ * (quote →) ACCEPTED ("Accepted", not started yet) → NOT_INVOICED ("In progress")
+ * → READY_TO_INVOICE → INVOICED → PAID (optional).
  * Only INVOICED and PAID count as revenue — see BILLED_INVOICE_STATUSES.
  */
 export type InvoiceStatus =
@@ -10,6 +11,7 @@ export type InvoiceStatus =
   | "QUOTE_SENT"
   | "QUOTE_DECLINED"
   | "QUOTE_EXPIRED"
+  | "ACCEPTED"
   | "NOT_INVOICED"
   | "READY_TO_INVOICE"
   | "INVOICED"
@@ -104,6 +106,9 @@ export interface Invoice {
   /** What was quoted, snapshotted when the quote was accepted — null for work that was never a quote. */
   quotedAmount: string | null;
   quotedHours: string | null;
+  /** Proposal document attached to the item (migration 060) — null when none. Downloaded through getWorkItemProposalUrl. */
+  proposalFileName: string | null;
+  proposalFileSize: number | null;
   periodMonth: number | null;
   periodYear: number | null;
   /** Set once at creation (defaulted from the client's work type), never rewritten on edit — see migration 035. */
@@ -713,6 +718,7 @@ export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   QUOTE_SENT: "Quote sent",
   QUOTE_DECLINED: "Declined",
   QUOTE_EXPIRED: "Expired",
+  ACCEPTED: "Accepted",
   NOT_INVOICED: "In progress",
   READY_TO_INVOICE: "Ready to invoice",
   INVOICED: "Invoiced",
@@ -722,15 +728,28 @@ export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
 /** The work statuses, in order — what a work item moves through once it's real, billable work. */
 export const INVOICE_STATUS_ORDER: InvoiceStatus[] = ["NOT_INVOICED", "READY_TO_INVOICE", "INVOICED", "PAID"];
 
-/** The quote statuses, in order. Accepting a quote moves it to NOT_INVOICED ("In progress"). */
+/**
+ * The quote statuses, in order. Accepting a quote moves it to ACCEPTED
+ * (agreed, but the work hasn't started — the client may want to wait) or
+ * straight to NOT_INVOICED ("In progress").
+ */
 export const QUOTE_STATUS_ORDER: InvoiceStatus[] = ["QUOTE_DRAFT", "QUOTE_SENT", "QUOTE_DECLINED", "QUOTE_EXPIRED"];
 
 /** Quotes still waiting on an answer (or still being written). */
 export const OPEN_QUOTE_STATUSES: InvoiceStatus[] = ["QUOTE_DRAFT", "QUOTE_SENT"];
 
-/** Quote statuses are neither revenue nor unbilled work — they're what's been offered to the client. */
+/**
+ * Quote statuses are neither revenue nor unbilled work — they're what's been
+ * offered to the client. ACCEPTED isn't a quote status (it's agreed work), but
+ * it isn't unbilled work either until it starts.
+ */
 export function isQuoteStatus(status: InvoiceStatus): boolean {
   return status.startsWith("QUOTE_");
+}
+
+/** What an accepted-but-not-started item is worth: the snapshot taken when it was accepted, else its quote value. */
+export function acceptedValue(item: Pick<Invoice, "quotedAmount" | "invoiceType" | "amount" | "estimatedHours" | "hourlyRate">): number {
+  return item.quotedAmount !== null ? Number(item.quotedAmount) : quoteValue(item);
 }
 
 /**

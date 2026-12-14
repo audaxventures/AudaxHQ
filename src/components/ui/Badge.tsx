@@ -70,6 +70,7 @@ export const INVOICE_STATUS_TONE: Record<InvoiceStatus, Tone> = {
   QUOTE_SENT: "violet",
   QUOTE_DECLINED: "brick",
   QUOTE_EXPIRED: "slate",
+  ACCEPTED: "blue",
   NOT_INVOICED: "slate",
   READY_TO_INVOICE: "burnt",
   INVOICED: "sage",

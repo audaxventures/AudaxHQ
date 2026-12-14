@@ -83,6 +83,8 @@ export function mapInvoice(row: Record<string, unknown>): Invoice {
     quoteDecidedDate: (row.quote_decided_date as string | null) ?? null,
     quotedAmount: (row.quoted_amount as string | null) ?? null,
     quotedHours: (row.quoted_hours as string | null) ?? null,
+    proposalFileName: (row.proposal_file_name as string | null) ?? null,
+    proposalFileSize: row.proposal_file_size != null ? Number(row.proposal_file_size) : null,
     periodMonth: row.period_month as number | null,
     periodYear: row.period_year as number | null,
     workTypeId: row.work_type_id as string | null,
@@ -397,11 +399,14 @@ export async function updateInvoice(id: string, businessId: string, input: Invoi
       end,
       quoted_amount = case
         when starts_with(${input.status}::text, 'QUOTE_') then null
+        -- Still accepted, not started: an edit to the price updates what was agreed.
+        when ${input.status}::text = 'ACCEPTED' then ${quoted}
         when starts_with(status::text, 'QUOTE_') then ${quoted}
         else quoted_amount
       end,
       quoted_hours = case
         when starts_with(${input.status}::text, 'QUOTE_') then null
+        when ${input.status}::text = 'ACCEPTED' then ${input.estimatedHours}
         when starts_with(status::text, 'QUOTE_') then ${input.estimatedHours}
         else quoted_hours
       end,
@@ -428,6 +433,40 @@ export async function getInvoice(id: string, businessId: string): Promise<Invoic
     where i.id = ${id} and i.business_id = ${businessId}
   `;
   return rows[0] ? mapInvoice(rows[0] as Record<string, unknown>) : null;
+}
+
+/**
+ * Where a work item's proposal document is stored (migration 060), or null
+ * when none is attached. `select *` rather than naming the column, so this
+ * still runs (and finds nothing) before the migration has been applied.
+ */
+export async function getInvoiceProposal(
+  id: string,
+  businessId: string
+): Promise<{ clientId: string; fileName: string; filePath: string } | null> {
+  const rows = await sql`select * from invoices where id = ${id} and business_id = ${businessId}`;
+  const row = rows[0] as Record<string, unknown> | undefined;
+  if (!row || !row.proposal_file_path) return null;
+  return {
+    clientId: row.client_id as string,
+    fileName: (row.proposal_file_name as string | null) ?? "proposal",
+    filePath: row.proposal_file_path as string,
+  };
+}
+
+/** Attaches (or, with null, detaches) a work item's proposal document. The file itself is uploaded/removed by the caller. */
+export async function setInvoiceProposal(
+  id: string,
+  businessId: string,
+  file: { fileName: string; filePath: string; fileSize: number } | null
+): Promise<void> {
+  await sql`
+    update invoices set
+      proposal_file_name = ${file?.fileName ?? null},
+      proposal_file_path = ${file?.filePath ?? null},
+      proposal_file_size = ${file?.fileSize ?? null}
+    where id = ${id} and business_id = ${businessId}
+  `;
 }
 
 export async function deleteInvoice(id: string, businessId: string): Promise<void> {

@@ -14,7 +14,9 @@ import { formatDateInput } from "@/lib/format";
 import { requireClientAccess, requireCurrentUser, requireOwner } from "@/lib/currentUser";
 import { resolveAssignedTeamMemberId, selfId, actorDisplayName } from "@/lib/assign";
 import { extractMentionIds } from "@/lib/mentions";
-import { deleteClientFiles } from "@/lib/storage";
+import { DOCUMENTS_BUCKET, deleteClientFiles, supabase } from "@/lib/storage";
+import { newDocumentStoragePath } from "@/lib/data/documents";
+import { MAX_DOCUMENT_SIZE_BYTES, isAllowedDocumentExtension } from "@/lib/documents";
 import type { CurrentUser, EntityColor } from "@/lib/types";
 
 const clientSchema = z.object({
@@ -224,6 +226,7 @@ const invoiceSchema = z.object({
     "QUOTE_SENT",
     "QUOTE_DECLINED",
     "QUOTE_EXPIRED",
+    "ACCEPTED",
     "NOT_INVOICED",
     "READY_TO_INVOICE",
     "INVOICED",
@@ -251,7 +254,8 @@ function parseInvoiceForm(formData: FormData) {
     quoteSentDate: formData.get("quoteSentDate") || undefined,
     quoteValidUntil: formData.get("quoteValidUntil") || undefined,
   });
-  const isQuote = parsed.status.startsWith("QUOTE_");
+  // Accepted-but-not-started work is still priced like its quote: no billable hours yet.
+  const isQuote = parsed.status.startsWith("QUOTE_") || parsed.status === "ACCEPTED";
 
   const shared = {
     label: parsed.label,
@@ -360,6 +364,9 @@ export async function logTimeOnWorkItem(clientId: string, itemId: string, formDa
   if (item.status.startsWith("QUOTE_")) {
     throw new Error("This is still a quote — accept it before logging time against it.");
   }
+  if (item.status === "ACCEPTED") {
+    throw new Error("This work hasn't started yet — use Start work before logging time against it.");
+  }
   const parsed = z
     .object({
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date."),
@@ -456,6 +463,69 @@ export async function updateInvoice(clientId: string, invoiceId: string, formDat
 
 export async function deleteInvoice(clientId: string, invoiceId: string) {
   const user = await requireOwnerClientAccess(clientId);
+  const proposal = await clients.getInvoiceProposal(invoiceId, user.businessId);
   await clients.deleteInvoice(invoiceId, user.businessId);
+  if (proposal) await supabase.storage.from(DOCUMENTS_BUCKET).remove([proposal.filePath]);
   revalidateBilling(clientId);
+}
+
+// --- Proposal documents on work items (migration 060) ---
+//
+// One optional file per work item, usually the proposal sent with a quote.
+// Stored in the private client-documents bucket under
+// businessId/clientId/proposals/, so deleting the client sweeps it up too
+// (deleteClientFiles). Owner-only, like the rest of billing — which is why
+// it isn't a row in `documents`, whose Uploads tab team members can see.
+
+async function requireWorkItem(clientId: string, itemId: string) {
+  const user = await requireOwnerClientAccess(clientId);
+  const item = await clients.getInvoice(itemId, user.businessId);
+  if (!item || item.clientId !== clientId) throw new Error("That work item no longer exists.");
+  return user;
+}
+
+/** Attaches a proposal document to a work item, replacing any one already attached. */
+export async function uploadWorkItemProposal(clientId: string, itemId: string, formData: FormData) {
+  const user = await requireWorkItem(clientId, itemId);
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) throw new Error("Choose a file to attach.");
+  if (!isAllowedDocumentExtension(file.name)) throw new Error("That file type isn't supported.");
+  if (file.size > MAX_DOCUMENT_SIZE_BYTES) throw new Error("File is too large (25MB max).");
+
+  const previous = await clients.getInvoiceProposal(itemId, user.businessId);
+  const filePath = newDocumentStoragePath(user.businessId, `${clientId}/proposals`, file.name);
+  const { error } = await supabase.storage
+    .from(DOCUMENTS_BUCKET)
+    .upload(filePath, file, { contentType: file.type || undefined });
+  if (error) throw new Error(error.message);
+  try {
+    await clients.setInvoiceProposal(itemId, user.businessId, { fileName: file.name, filePath, fileSize: file.size });
+  } catch (e) {
+    // Don't leave an orphaned file behind if the row couldn't be updated.
+    await supabase.storage.from(DOCUMENTS_BUCKET).remove([filePath]);
+    throw e;
+  }
+  if (previous) await supabase.storage.from(DOCUMENTS_BUCKET).remove([previous.filePath]);
+  revalidateBilling(clientId);
+}
+
+export async function removeWorkItemProposal(clientId: string, itemId: string) {
+  const user = await requireWorkItem(clientId, itemId);
+  const proposal = await clients.getInvoiceProposal(itemId, user.businessId);
+  if (!proposal) return;
+  await clients.setInvoiceProposal(itemId, user.businessId, null);
+  await supabase.storage.from(DOCUMENTS_BUCKET).remove([proposal.filePath]);
+  revalidateBilling(clientId);
+}
+
+/** A short-lived signed download link for a work item's proposal document. */
+export async function getWorkItemProposalUrl(clientId: string, itemId: string): Promise<string> {
+  const user = await requireWorkItem(clientId, itemId);
+  const proposal = await clients.getInvoiceProposal(itemId, user.businessId);
+  if (!proposal) throw new Error("No proposal is attached to this work item.");
+  const { data, error } = await supabase.storage
+    .from(DOCUMENTS_BUCKET)
+    .createSignedUrl(proposal.filePath, 60, { download: proposal.fileName });
+  if (error || !data) throw new Error(error?.message ?? "Could not create a download link.");
+  return data.signedUrl;
 }

@@ -20,9 +20,9 @@ import { ensureRecurringInvoicesForAllActiveClients, listClients } from "@/lib/d
 import { requireOwner } from "@/lib/currentUser";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { quoteValue, type InvoiceStatus } from "@/lib/types";
+import { acceptedValue, quoteValue, type InvoiceStatus } from "@/lib/types";
 
-type View = "ready" | "progress" | "quotes" | "invoiced";
+type View = "ready" | "progress" | "accepted" | "quotes" | "invoiced";
 
 const VIEWS: Record<View, { label: string; statuses: InvoiceStatus[]; empty: { title: string; description: string } }> = {
   ready: {
@@ -41,13 +41,22 @@ const VIEWS: Record<View, { label: string; statuses: InvoiceStatus[]; empty: { t
       description: "Add a work item for anything billable you're working on — hourly or project-based.",
     },
   },
+  accepted: {
+    label: "Accepted",
+    statuses: ["ACCEPTED"],
+    empty: {
+      title: "Nothing accepted and waiting to start",
+      description:
+        "When a client accepts a quote but the work won't start yet, it waits here. Use Start work when it begins and it moves into In progress.",
+    },
+  },
   quotes: {
     label: "Quotes",
     statuses: ["QUOTE_SENT", "QUOTE_DRAFT"],
     empty: {
       title: "No open quotes",
       description:
-        "Use New quote to track work you've proposed to a client. When they accept, it moves into In progress. Declined and expired quotes stay on each client's Billing tab.",
+        "Use New quote to track work you've proposed to a client. When they accept, it moves into Accepted until the work starts. Declined and expired quotes stay on each client's Billing tab.",
     },
   },
   invoiced: {
@@ -84,7 +93,7 @@ function groupByClient(items: WorkItem[]) {
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const { view: rawView } = await searchParams;
   const user = await requireOwner();
-  const view: View = rawView === "progress" || rawView === "quotes" || rawView === "invoiced" ? rawView : "ready";
+  const view: View = rawView === "progress" || rawView === "accepted" || rawView === "quotes" || rawView === "invoiced" ? rawView : "ready";
 
   const today = await getBusinessToday(user.businessId);
   // Make sure this month's retainer entries exist even if the dashboard hasn't been opened yet this month.
@@ -108,6 +117,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const counts: Record<View, number | null> = {
     ready: summary.readyCount,
     progress: summary.inProgressCount,
+    accepted: summary.acceptedCount,
     quotes: summary.openQuoteCount,
     invoiced: null,
   };
@@ -129,7 +139,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       />
       <FinanceTabs active="billing" />
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card tone={summary.readyCount > 0 ? "burnt" : "slate"} variant="solid" className="p-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-navy-600">Ready to invoice</p>
           <p className="mt-1 font-heading text-2xl font-semibold text-navy-900 tabular-nums">
@@ -148,6 +158,17 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           </p>
           <p className="mt-0.5 text-xs text-navy-500">
             {summary.inProgressCount} {summary.inProgressCount === 1 ? "item" : "items"} underway
+          </p>
+        </Card>
+        <Card tone="slate" variant="solid" className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-navy-600">Accepted, not started</p>
+          <p className="mt-1 font-heading text-2xl font-semibold text-navy-900 tabular-nums">
+            {formatCurrency(summary.acceptedTotal)}
+          </p>
+          <p className="mt-0.5 text-xs text-navy-500">
+            {summary.acceptedCount === 0
+              ? "Nothing waiting to start"
+              : `${summary.acceptedCount} ${summary.acceptedCount === 1 ? "item" : "items"} waiting to start`}
           </p>
         </Card>
         <Card tone="slate" variant="solid" className="p-5">
@@ -205,7 +226,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         <div className="space-y-5">
           {groups.map((group) => {
             const subtotal = group.items.reduce(
-              (sum, i) => sum + (view === "quotes" ? quoteValue(i) : Number(i.amount)),
+              (sum, i) => sum + (view === "quotes" ? quoteValue(i) : view === "accepted" ? acceptedValue(i) : Number(i.amount)),
               0
             );
             return (

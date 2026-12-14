@@ -45,7 +45,9 @@ export async function listWorkItems(
     join clients c on c.id = i.client_id
     left join work_types wt on wt.id = i.work_type_id
     where i.business_id = ${businessId}
-      and i.status = any(${statuses}::invoice_status[])
+      -- Compared as text so a status the database doesn't know yet (a new
+      -- enum value whose migration hasn't run) matches nothing instead of erroring.
+      and i.status::text = any(${statuses}::text[])
       and (${billedView}::boolean or i.period_month is null)
     order by
       case when ${billedView}::boolean then coalesce(i.invoiced_date, i.created_at::date) end desc nulls last,
@@ -80,6 +82,9 @@ export interface BillingSummary {
   openQuoteCount: number;
   /** Sent quotes waiting on an answer. */
   sentQuoteCount: number;
+  /** Accepted quotes whose work hasn't started yet — valued at what was quoted (see acceptedValue). */
+  acceptedTotal: number;
+  acceptedCount: number;
 }
 
 
@@ -96,7 +101,12 @@ export async function getBillingSummary(businessId: string): Promise<BillingSumm
         case when invoice_type = 'HOURLY' then coalesce(estimated_hours, 0) * coalesce(hourly_rate, 0) else amount end
       ) filter (where status in ('QUOTE_DRAFT', 'QUOTE_SENT')), 0) as open_quote_total,
       count(*) filter (where status in ('QUOTE_DRAFT', 'QUOTE_SENT'))::int as open_quote_count,
-      count(*) filter (where status = 'QUOTE_SENT')::int as sent_quote_count
+      count(*) filter (where status = 'QUOTE_SENT')::int as sent_quote_count,
+      -- status::text, so this still runs before migration 060 adds ACCEPTED to the enum.
+      coalesce(sum(
+        coalesce(quoted_amount, case when invoice_type = 'HOURLY' then coalesce(estimated_hours, 0) * coalesce(hourly_rate, 0) else amount end)
+      ) filter (where status::text = 'ACCEPTED'), 0) as accepted_total,
+      count(*) filter (where status::text = 'ACCEPTED')::int as accepted_count
     from invoices
     where business_id = ${businessId}
   `;
@@ -110,6 +120,8 @@ export async function getBillingSummary(businessId: string): Promise<BillingSumm
     openQuoteTotal: Number(row.open_quote_total),
     openQuoteCount: Number(row.open_quote_count),
     sentQuoteCount: Number(row.sent_quote_count),
+    acceptedTotal: Number(row.accepted_total),
+    acceptedCount: Number(row.accepted_count),
   };
 }
 
