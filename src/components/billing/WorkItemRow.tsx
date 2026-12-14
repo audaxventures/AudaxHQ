@@ -70,6 +70,14 @@ export function WorkItemStatusSelect({ clientId, item }: { clientId: string; ite
           ))}
           <option value="NOT_INVOICED">Accepted</option>
         </>
+      ) : item.periodMonth !== null ? (
+        // A monthly retainer is never "work in progress" — it's just whether this month's invoice has gone out and been paid.
+        <>
+          <option value="NOT_INVOICED">Not invoiced</option>
+          {item.status === "READY_TO_INVOICE" && <option value="READY_TO_INVOICE">Ready to invoice</option>}
+          <option value="INVOICED">Invoiced</option>
+          <option value="PAID">Paid</option>
+        </>
       ) : (
         INVOICE_STATUS_ORDER.map((s) => (
           <option key={s} value={s}>

@@ -20,6 +20,11 @@ export interface WorkItem extends Invoice {
  * ordered by how long it's been in its current status, longest first; billed
  * work newest-first, capped by `limit` since it's history rather than a
  * to-do list.
+ *
+ * Monthly retainer entries (the ones auto-created for recurring clients,
+ * marked by `period_month`) are left out of unbilled views — they aren't
+ * work in progress, and have their own "Monthly retainers" list (see
+ * listRetainers). Billed views include them, as invoicing history.
  */
 export async function listWorkItems(
   businessId: string,
@@ -38,6 +43,7 @@ export async function listWorkItems(
     left join work_types wt on wt.id = i.work_type_id
     where i.business_id = ${businessId}
       and i.status = any(${statuses}::invoice_status[])
+      and (${billedView}::boolean or i.period_month is null)
     order by
       case when ${billedView}::boolean then coalesce(i.invoiced_date, i.created_at::date) end desc nulls last,
       case when not ${billedView}::boolean then coalesce(i.status_changed_at, i.created_at) end asc,
@@ -73,14 +79,15 @@ export interface BillingSummary {
 }
 
 
+/** Ready-to-invoice and In-progress figures leave out monthly retainers — see listWorkItems. */
 export async function getBillingSummary(businessId: string): Promise<BillingSummary> {
   const rows = await sql`
     select
-      coalesce(sum(amount) filter (where status = 'READY_TO_INVOICE'), 0) as ready_total,
-      count(*) filter (where status = 'READY_TO_INVOICE')::int as ready_count,
-      count(distinct client_id) filter (where status = 'READY_TO_INVOICE')::int as ready_client_count,
-      coalesce(sum(amount) filter (where status = 'NOT_INVOICED'), 0) as in_progress_total,
-      count(*) filter (where status = 'NOT_INVOICED')::int as in_progress_count,
+      coalesce(sum(amount) filter (where status = 'READY_TO_INVOICE' and period_month is null), 0) as ready_total,
+      count(*) filter (where status = 'READY_TO_INVOICE' and period_month is null)::int as ready_count,
+      count(distinct client_id) filter (where status = 'READY_TO_INVOICE' and period_month is null)::int as ready_client_count,
+      coalesce(sum(amount) filter (where status = 'NOT_INVOICED' and period_month is null), 0) as in_progress_total,
+      count(*) filter (where status = 'NOT_INVOICED' and period_month is null)::int as in_progress_count,
       coalesce(sum(
         case when invoice_type = 'HOURLY' then coalesce(estimated_hours, 0) * coalesce(hourly_rate, 0) else amount end
       ) filter (where status in ('QUOTE_DRAFT', 'QUOTE_SENT')), 0) as open_quote_total,
@@ -197,6 +204,55 @@ export async function logTimeOnWorkItem(
   await syncWorkItemHours(businessId, [item.id]);
 }
 
+export interface Retainers {
+  /** This month's retainer entry for each active recurring client. */
+  current: WorkItem[];
+  /** Retainer entries from earlier months that aren't marked Paid yet, oldest first. */
+  earlierUnpaid: WorkItem[];
+}
+
+/**
+ * Monthly retainers for the Billing page's small "Monthly retainers" list:
+ * whether this month's retainer has been invoiced and paid for each active
+ * recurring client, plus any earlier month still not paid. Retainer entries
+ * are created automatically each month (ensureRecurringInvoicesForAllActiveClients).
+ */
+export async function listRetainers(businessId: string, today: string): Promise<Retainers> {
+  const rows = await sql`
+    select
+      i.*, wt.name as work_type_name,
+      (select count(*) from time_entries t where t.invoice_id = i.id)::int as time_entry_count,
+      c.company_name as client_name, c.type as client_type, c.color as client_color,
+      c.hourly_rate as client_hourly_rate,
+      (i.period_year = extract(year from ${today}::date) and i.period_month = extract(month from ${today}::date)) as is_current,
+      c.status as client_status
+    from invoices i
+    join clients c on c.id = i.client_id
+    left join work_types wt on wt.id = i.work_type_id
+    where i.business_id = ${businessId}
+      and i.period_month is not null
+      and (
+        (i.period_year = extract(year from ${today}::date) and i.period_month = extract(month from ${today}::date) and c.status = 'ACTIVE')
+        or ((i.period_year, i.period_month) < (extract(year from ${today}::date)::int, extract(month from ${today}::date)::int) and i.status <> 'PAID')
+      )
+    order by i.period_year asc, i.period_month asc, c.company_name asc
+  `;
+  const current: WorkItem[] = [];
+  const earlierUnpaid: WorkItem[] = [];
+  for (const r of rows) {
+    const row = r as Record<string, unknown>;
+    const item: WorkItem = {
+      ...mapInvoice(row),
+      clientName: row.client_name as string,
+      clientType: row.client_type as ClientType,
+      clientColor: (row.client_color as EntityColor | null) ?? null,
+      clientHourlyRate: (row.client_hourly_rate as string | null) ?? null,
+    };
+    (row.is_current ? current : earlierUnpaid).push(item);
+  }
+  return { current, earlierUnpaid };
+}
+
 export interface StaleReadyItem {
   id: string;
   clientId: string;
@@ -215,6 +271,7 @@ export async function listStaleReadyItems(businessId: string, today: string, min
     join clients c on c.id = i.client_id
     where i.business_id = ${businessId}
       and i.status = 'READY_TO_INVOICE'
+      and i.period_month is null
       and (${today}::date - coalesce(i.status_changed_at, i.created_at)::date) >= ${minDays}
     order by days_ready desc, c.company_name asc
   `;
