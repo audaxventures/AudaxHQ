@@ -6,10 +6,17 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { AvatarChip } from "@/components/ui/AvatarChip";
 import { FinanceTabs } from "@/components/finance/FinanceTabs";
 import { AddWorkItemButton } from "@/components/billing/AddWorkItemButton";
+import { RetainersPanel } from "@/components/billing/RetainersPanel";
 import { WorkItemRow } from "@/components/billing/WorkItemRow";
-import { getBillingSummary, listTimeEntriesForWorkItems, listWorkItems, type WorkItem } from "@/lib/data/billing";
+import {
+  getBillingSummary,
+  listRetainers,
+  listTimeEntriesForWorkItems,
+  listWorkItems,
+  type WorkItem,
+} from "@/lib/data/billing";
 import { getBusinessToday } from "@/lib/data/businesses";
-import { listClients } from "@/lib/data/clients";
+import { ensureRecurringInvoicesForAllActiveClients, listClients } from "@/lib/data/clients";
 import { requireOwner } from "@/lib/currentUser";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -78,11 +85,14 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const user = await requireOwner();
   const view: View = rawView === "progress" || rawView === "quotes" || rawView === "invoiced" ? rawView : "ready";
 
-  const [items, summary, clients, today] = await Promise.all([
+  const today = await getBusinessToday(user.businessId);
+  // Make sure this month's retainer entries exist even if the dashboard hasn't been opened yet this month.
+  await ensureRecurringInvoicesForAllActiveClients(user.businessId, today);
+  const [items, summary, clients, retainers] = await Promise.all([
     listWorkItems(user.businessId, VIEWS[view].statuses, { limit: view === "invoiced" ? 100 : undefined }),
     getBillingSummary(user.businessId),
     listClients(user.businessId),
-    getBusinessToday(user.businessId),
+    listRetainers(user.businessId, today),
   ]);
   const timeEntries = await listTimeEntriesForWorkItems(
     user.businessId,
@@ -154,6 +164,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           </p>
         </Card>
       </div>
+
+      <RetainersPanel retainers={retainers} today={today} />
 
       <div className="mb-5 flex flex-wrap gap-2" role="tablist">
         {(Object.keys(VIEWS) as View[]).map((key) => {

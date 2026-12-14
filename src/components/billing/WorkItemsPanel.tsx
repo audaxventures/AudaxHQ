@@ -68,7 +68,10 @@ export function WorkItemsPanel({
   const [adding, setAdding] = useState<null | "work" | "quote">(null);
 
   const ready = items.filter((i) => i.status === "READY_TO_INVOICE");
-  const inProgress = items.filter((i) => i.status === "NOT_INVOICED");
+  // A monthly retainer not yet invoiced isn't work in progress — it's listed
+  // with the open items (marked Not invoiced) but kept out of this total.
+  const inProgress = items.filter((i) => i.status === "NOT_INVOICED" && i.periodMonth === null);
+  const retainersToInvoice = items.filter((i) => i.status === "NOT_INVOICED" && i.periodMonth !== null);
   const billed = items.filter((i) => i.status === "INVOICED" || i.status === "PAID");
   const openQuotes = items.filter((i) => i.status === "QUOTE_SENT" || i.status === "QUOTE_DRAFT");
   const pastQuotes = items.filter((i) => i.status === "QUOTE_DECLINED" || i.status === "QUOTE_EXPIRED");
@@ -78,7 +81,7 @@ export function WorkItemsPanel({
   // sent before drafts, then declined / expired as the record of what was offered.
   const visible =
     filter === "open"
-      ? [...ready, ...inProgress]
+      ? [...ready, ...retainersToInvoice, ...inProgress]
       : filter === "quotes"
         ? [
             ...openQuotes.filter((i) => i.status === "QUOTE_SENT"),

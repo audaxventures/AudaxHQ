@@ -107,7 +107,7 @@ export default async function ClientDetailPage({
   const readyToInvoice = client.invoices.filter((i) => i.status === "READY_TO_INVOICE");
   const readyToInvoiceTotal = readyToInvoice.reduce((sum, i) => sum + Number(i.amount), 0);
   const inProgressTotal = client.invoices
-    .filter((i) => i.status === "NOT_INVOICED")
+    .filter((i) => i.status === "NOT_INVOICED" && i.periodMonth === null)
     .reduce((sum, i) => sum + Number(i.amount), 0);
   const openQuotes = client.invoices.filter((i) => i.status === "QUOTE_DRAFT" || i.status === "QUOTE_SENT");
   const openQuoteTotal = openQuotes.reduce((sum, i) => sum + quoteValue(i), 0);
