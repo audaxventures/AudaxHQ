@@ -6,6 +6,7 @@ import {
   FileText,
   StickyNote,
   DollarSign,
+  Users,
 } from "lucide-react";
 import { getClient, listClients } from "@/lib/data/clients";
 import { listLeads } from "@/lib/data/leads";
@@ -17,6 +18,7 @@ import { requireCurrentUser, senderFirstName } from "@/lib/currentUser";
 import { mentionOptions } from "@/lib/mentions";
 import { activateClient, archiveClient, setClientColor } from "@/app/(app)/clients/actions";
 import { Card } from "@/components/ui/Card";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { PanelHeading } from "@/components/ui/PanelHeading";
 import { RecordSectionTabs, type SectionTab } from "@/components/ui/RecordSectionTabs";
 import { BackLink } from "@/components/ui/BackLink";
@@ -112,7 +114,80 @@ export default async function ClientDetailPage({
   const openQuotes = client.invoices.filter((i) => i.status === "QUOTE_DRAFT" || i.status === "QUOTE_SENT");
   const openQuoteTotal = openQuotes.reduce((sum, i) => sum + quoteValue(i), 0);
 
+  // The record's own details — its own tab, so the section menu sits right under the header.
+  const detailsContent = (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="lg:col-span-2 space-y-6">
+        <Card className="p-6">
+          <PanelHeading icon={IdCard} tone="slate" title="Core information" />
+          <ClientForm
+            key={client.updatedAt}
+            client={client}
+            workTypes={workTypes}
+            submitLabel="Save changes"
+            variant="compact"
+            hideRate={!isOwner}
+          />
+        </Card>
+      </div>
+
+      <div className="space-y-6">
+        {isOwner && (
+          <Card className="p-6">
+            <PanelHeading icon={DollarSign} tone="sage" title="Billing" />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-navy-500">Ready to invoice</p>
+                <p
+                  className={
+                    readyToInvoiceTotal > 0
+                      ? "font-heading text-xl text-burnt-600 mt-0.5"
+                      : "font-heading text-xl text-navy-900 mt-0.5"
+                  }
+                >
+                  {formatCurrency(readyToInvoiceTotal)}
+                </p>
+                {readyToInvoice.length > 0 && (
+                  <p className="text-xs text-navy-400">
+                    {readyToInvoice.length} {readyToInvoice.length === 1 ? "item" : "items"}
+                  </p>
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-navy-500">In progress</p>
+                <p className="font-heading text-xl text-navy-900 mt-0.5">{formatCurrency(inProgressTotal)}</p>
+              </div>
+              {openQuotes.length > 0 && (
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-navy-500">Open quotes</p>
+                  <p className="font-heading text-xl text-navy-900 mt-0.5">{formatCurrency(openQuoteTotal)}</p>
+                  <p className="text-xs text-navy-400">
+                    {openQuotes.length} {openQuotes.length === 1 ? "quote" : "quotes"}
+                  </p>
+                </div>
+              )}
+            </div>
+          </Card>
+        )}
+
+        <EmailSection
+          contactEmail={client.contactEmail}
+          contactName={client.contactName}
+          companyName={client.companyName}
+        />
+      </div>
+    </div>
+  );
+
   const clientSectionTabs: SectionTab[] = [
+    {
+      key: "details",
+      label: "Client info",
+      icon: <IdCard size={15} />,
+      color: "navy",
+      count: 0,
+      content: detailsContent,
+    },
     {
       key: "follow-ups",
       label: "Tasks & Follow-ups",
@@ -246,16 +321,14 @@ export default async function ClientDetailPage({
   return (
     <div>
       <BackLink href="/clients" label="Back to clients" />
-      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-[0.15em] text-burnt-500 mb-2">
-            Client
-          </p>
-          <h1 className="font-heading text-3xl sm:text-4xl font-medium text-navy-900 leading-tight">
-            {client.companyName}
-          </h1>
-          {client.contactName && <p className="mt-1 text-navy-500">{client.contactName}</p>}
-          <div className="mt-3 flex items-center gap-2 flex-wrap">
+      <PageHeader
+        icon={Users}
+        tone="slate"
+        eyebrow="Client"
+        title={client.companyName}
+        description={client.contactName ?? undefined}
+        meta={
+          <div className="flex flex-wrap items-center gap-2">
             <EntityColorPicker color={client.color} onSelect={setClientColor.bind(null, id)} />
             <ClientStatusBadge status={client.status} />
             <Badge tone="navy">{client.type === "PROJECT" ? "Project-based" : "Recurring"}</Badge>
@@ -263,82 +336,20 @@ export default async function ClientDetailPage({
               <Badge tone="burnt">{client.workTypeOther || client.workTypeName}</Badge>
             )}
           </div>
-        </div>
-        <div className="flex flex-col items-end gap-2">
-          <form action={isArchived ? boundActivateClient : boundArchiveClient}>
-            <Button variant={isArchived ? "primary" : "secondary"} size="sm" type="submit">
-              {isArchived ? "Activate client" : "Archive client"}
-            </Button>
-          </form>
-          {isOwner && isArchived && <DeleteClientButton clientId={id} companyName={client.companyName} />}
-        </div>
-      </div>
+        }
+        action={
+          <div className="flex flex-col items-start gap-2 sm:items-end">
+            <form action={isArchived ? boundActivateClient : boundArchiveClient}>
+              <Button variant={isArchived ? "primary" : "secondary"} size="sm" type="submit">
+                {isArchived ? "Activate client" : "Archive client"}
+              </Button>
+            </form>
+            {isOwner && isArchived && <DeleteClientButton clientId={id} companyName={client.companyName} />}
+          </div>
+        }
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="p-6">
-            <PanelHeading icon={IdCard} tone="slate" title="Core information" />
-            <ClientForm
-              key={client.updatedAt}
-              client={client}
-              workTypes={workTypes}
-              submitLabel="Save changes"
-              variant="compact"
-              hideRate={!isOwner}
-            />
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          {isOwner && (
-            <Card className="p-6">
-              <PanelHeading icon={DollarSign} tone="sage" title="Billing" />
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-navy-500">Ready to invoice</p>
-                  <p
-                    className={
-                      readyToInvoiceTotal > 0
-                        ? "font-heading text-xl text-burnt-600 mt-0.5"
-                        : "font-heading text-xl text-navy-900 mt-0.5"
-                    }
-                  >
-                    {formatCurrency(readyToInvoiceTotal)}
-                  </p>
-                  {readyToInvoice.length > 0 && (
-                    <p className="text-xs text-navy-400">
-                      {readyToInvoice.length} {readyToInvoice.length === 1 ? "item" : "items"}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-navy-500">In progress</p>
-                  <p className="font-heading text-xl text-navy-900 mt-0.5">{formatCurrency(inProgressTotal)}</p>
-                </div>
-                {openQuotes.length > 0 && (
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-navy-500">Open quotes</p>
-                    <p className="font-heading text-xl text-navy-900 mt-0.5">{formatCurrency(openQuoteTotal)}</p>
-                    <p className="text-xs text-navy-400">
-                      {openQuotes.length} {openQuotes.length === 1 ? "quote" : "quotes"}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </Card>
-          )}
-
-          <EmailSection
-            contactEmail={client.contactEmail}
-            contactName={client.contactName}
-            companyName={client.companyName}
-          />
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <RecordSectionTabs storageKey="record-detail" tabs={clientSectionTabs} />
-      </div>
+      <RecordSectionTabs storageKey="record-detail" tabs={clientSectionTabs} />
     </div>
   );
 }

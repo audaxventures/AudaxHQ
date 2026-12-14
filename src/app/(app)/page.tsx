@@ -10,6 +10,7 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { TodoSnapshotCard } from "@/components/dashboard/TodoSnapshotCard";
 import { DashboardItem, DashboardStagger } from "@/components/dashboard/DashboardMotion";
 import { PanelHeading } from "@/components/ui/PanelHeading";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { getDashboardData } from "@/lib/data/dashboard";
 import { accessibleClientIdsFor } from "@/lib/data/clientAccess";
 import { requireCurrentUser } from "@/lib/currentUser";
@@ -61,16 +62,17 @@ export default async function DashboardPage() {
 
   return (
     <div>
-      <div className="mb-6">
-        <p className="text-xs font-medium uppercase tracking-[0.15em] text-burnt-500 mb-2">
-          {todayLabel(data.today)}
-        </p>
-        <h1 className="font-heading text-3xl sm:text-4xl font-medium text-navy-900 leading-tight text-balance">
-          {greetingWord(hour)}
-          {firstName ? `, ${firstName}` : ""} <span>👋</span>
-        </h1>
-        <p className="mt-2 text-navy-500">Here&apos;s what&apos;s happening with your business today.</p>
-      </div>
+      <PageHeader
+        className="mb-6"
+        eyebrow={todayLabel(data.today)}
+        title={
+          <>
+            {greetingWord(hour)}
+            {firstName ? `, ${firstName}` : ""} <span>👋</span>
+          </>
+        }
+        description="Here's what's happening with your business today."
+      />
 
       <DashboardStagger>
         <DashboardItem className="mb-6">
