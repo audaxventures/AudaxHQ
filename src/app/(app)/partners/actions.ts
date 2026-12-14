@@ -9,6 +9,8 @@ import * as teamMembers from "@/lib/data/teamMembers";
 import { requireOwner, requirePartnerAccess } from "@/lib/currentUser";
 import { resolveAssignedTeamMemberId, selfId, actorDisplayName } from "@/lib/assign";
 import { extractMentionIds } from "@/lib/mentions";
+import { deleteLeadOrPartnerFiles } from "@/lib/storage";
+import { deleteCompanyLogoFileIfUnused } from "@/lib/data/companyLogos";
 import type { CommissionStatus, CurrentUser, EntityColor, PartnerStatus } from "@/lib/types";
 
 const partnerSchema = z.object({
@@ -69,16 +71,25 @@ export async function setPartnerStatus(id: string, status: PartnerStatus) {
   revalidatePath("/partners");
 }
 
-/** Hard-deletes only when the partner has no referrals or commission history to lose; otherwise archives it (status "INACTIVE") so that history stays intact. */
+/**
+ * Permanently deletes a partner, along with its commissions, notes, tasks,
+ * follow-ups, meeting notes and documents. Leads it referred are kept and
+ * just lose the referral link. The delete button confirms this first; to
+ * keep the history instead, set the partner to Inactive.
+ */
 export async function deletePartner(id: string) {
   const user = await requirePartnerAccess(id);
-  if (await partners.partnerHasHistory(id, user.businessId)) {
-    await partners.setPartnerStatus(id, user.businessId, "INACTIVE");
-  } else {
-    await partners.deletePartner(id, user.businessId);
+  const { logoPath } = await partners.deletePartner(id, user.businessId);
+  // Best-effort, as for clients: a storage hiccup never blocks the delete.
+  try {
+    await deleteLeadOrPartnerFiles(user.businessId, id);
+    await deleteCompanyLogoFileIfUnused(user.businessId, logoPath);
+  } catch (err) {
+    console.error(`Failed to clean up storage for deleted partner ${id}`, err);
   }
-  revalidatePath("/partners");
-  redirect("/partners");
+  // No revalidatePath/redirect: in a Server Action that re-renders the
+  // current route — the record just deleted — and the action rejects. The
+  // delete button navigates away with router.push (see deleteLead).
 }
 
 const commissionSchema = z.object({

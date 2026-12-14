@@ -1,4 +1,5 @@
 import { sql } from "@/lib/db";
+import { supabase, BUSINESS_ASSETS_BUCKET } from "@/lib/storage";
 import type { CompanyKind } from "@/lib/companyLogo";
 
 /** The raw storage path of a client's, lead's or partner's logo (null if none, or the record isn't in this business). */
@@ -40,4 +41,11 @@ export async function isCompanyLogoPathInUse(businessId: string, path: string): 
     limit 1
   `;
   return rows.length > 0;
+}
+
+/** Removes a logo file from storage once no client, lead or partner points at it (a converted lead's client shares its file). */
+export async function deleteCompanyLogoFileIfUnused(businessId: string, path: string | null): Promise<void> {
+  if (!path) return;
+  if (await isCompanyLogoPathInUse(businessId, path)) return;
+  await supabase.storage.from(BUSINESS_ASSETS_BUCKET).remove([path]);
 }

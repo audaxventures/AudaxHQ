@@ -272,14 +272,21 @@ export async function setClientColor(id: string, businessId: string, color: Enti
  * active use.
  */
 export async function deleteClient(id: string, businessId: string): Promise<void> {
-  const rows = await sql`
-    delete from clients
-    where id = ${id} and business_id = ${businessId} and status = 'CHURNED'
-    returning id
-  `;
+  const rows = await sql`select 1 from clients where id = ${id} and business_id = ${businessId} and status = 'CHURNED'`;
   if (rows.length === 0) {
     throw new Error("Archive this client before deleting it permanently.");
   }
+  // Child rows go first, explicitly, for the same reason as leads.deleteLead:
+  // the composite (client_id, business_id) FKs from migration 018 have no
+  // delete action and can be checked before the cascade has run.
+  await sql.transaction([
+    sql`delete from follow_ups where client_id = ${id} and business_id = ${businessId}`,
+    sql`delete from meeting_notes where client_id = ${id} and business_id = ${businessId}`,
+    sql`delete from time_entries where client_id = ${id} and business_id = ${businessId}`,
+    sql`delete from fixed_costs where client_id = ${id} and business_id = ${businessId}`,
+    sql`delete from documents where client_id = ${id} and business_id = ${businessId}`,
+    sql`delete from clients where id = ${id} and business_id = ${businessId} and status = 'CHURNED'`,
+  ]);
 }
 
 // --- Notes ---

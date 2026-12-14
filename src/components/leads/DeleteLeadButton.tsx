@@ -1,13 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { deleteLead } from "@/app/(app)/leads/actions";
 
 export function DeleteLeadButton({ leadId, companyName }: { leadId: string; companyName: string }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -24,7 +22,9 @@ export function DeleteLeadButton({ leadId, companyName }: { leadId: string; comp
           startTransition(async () => {
             try {
               await deleteLead(leadId);
-              router.push("/leads");
+              // A full navigation, not router.push: the list must not come from the
+              // client router cache, which can still hold the deleted record.
+              window.location.assign("/leads");
             } catch (e) {
               setError(e instanceof Error ? e.message : "Couldn't delete this lead.");
             }
@@ -33,7 +33,7 @@ export function DeleteLeadButton({ leadId, companyName }: { leadId: string; comp
       >
         <Trash2 size={15} /> {pending ? "Deleting…" : "Delete"}
       </Button>
-      {error && <p className="text-xs text-brick-600">{error}</p>}
+      {error && <p className="max-w-xs text-right text-xs text-brick-600">{error}</p>}
     </div>
   );
 }

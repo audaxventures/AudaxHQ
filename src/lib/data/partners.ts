@@ -236,20 +236,16 @@ export async function setPartnerColor(id: string, businessId: string, color: Ent
 export async function setPartnerStatus(id: string, businessId: string, status: PartnerStatus): Promise<void> {
   await sql`update partners set status = ${status}, updated_at = now() where id = ${id} and business_id = ${businessId}`;
 }
-
-/** Whether it's safe to hard-delete: no referrals and no commission history to lose. Callers should fall back to setPartnerStatus(id, businessId, "INACTIVE") (archive) when this is false. */
-export async function partnerHasHistory(id: string, businessId: string): Promise<boolean> {
-  const rows = await sql`
-    select
-      exists(select 1 from leads where referred_by_partner_id = ${id} and business_id = ${businessId}) as has_referrals,
-      exists(select 1 from partner_commissions where partner_id = ${id} and business_id = ${businessId}) as has_commissions
-  `;
-  const row = rows[0] as Record<string, unknown>;
-  return Boolean(row.has_referrals) || Boolean(row.has_commissions);
-}
-
-export async function deletePartner(id: string, businessId: string): Promise<void> {
-  await sql`delete from partners where id = ${id} and business_id = ${businessId}`;
+/**
+ * Permanently deletes a partner. Its notes, commissions, follow-ups, meeting
+ * notes, documents and tasks go with it (cascade); leads it referred are
+ * kept and simply lose the referral link (set null). Returns the partner's
+ * logo path, if any, so the caller can clean it up.
+ */
+export async function deletePartner(id: string, businessId: string): Promise<{ logoPath: string | null }> {
+  const rows = await sql`delete from partners where id = ${id} and business_id = ${businessId} returning logo_path`;
+  if (rows.length === 0) throw new Error("This partner no longer exists.");
+  return { logoPath: ((rows[0] as Record<string, unknown>).logo_path as string | null) ?? null };
 }
 
 export interface CommissionInput {

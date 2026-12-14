@@ -17,11 +17,7 @@ async function requireAccess(kind: CompanyKind, id: string) {
   return requirePartnerAccess(id);
 }
 
-async function deleteFileIfUnused(businessId: string, path: string | null) {
-  if (!path) return;
-  if (await companyLogos.isCompanyLogoPathInUse(businessId, path)) return;
-  await supabase.storage.from(BUSINESS_ASSETS_BUCKET).remove([path]);
-}
+const deleteFileIfUnused = companyLogos.deleteCompanyLogoFileIfUnused;
 
 function revalidate() {
   // Logos show on list pages, record headers, the dashboard and Billing.

@@ -403,8 +403,27 @@ export async function convertLeadToClient(leadId: string, businessId: string, to
   return client.id;
 }
 
-export async function deleteLead(id: string, businessId: string): Promise<void> {
-  await sql`delete from leads where id = ${id} and business_id = ${businessId}`;
+/**
+ * Permanently deletes a lead and everything attached to it. The child rows
+ * are removed explicitly first, in one transaction, rather than left to
+ * their `on delete cascade` FKs: these tables also carry a composite
+ * (lead_id, business_id) FK with no delete action (migration 018), and
+ * whether Postgres runs that check before or after the cascade depends on
+ * constraint creation order, so in some databases the bare delete fails.
+ * Returns the lead's logo path, if any, so the caller can clean it up.
+ */
+export async function deleteLead(id: string, businessId: string): Promise<{ logoPath: string | null }> {
+  const rows = await sql`select logo_path from leads where id = ${id} and business_id = ${businessId}`;
+  if (rows.length === 0) throw new Error("This lead no longer exists.");
+  await sql.transaction([
+    sql`delete from follow_ups where lead_id = ${id} and business_id = ${businessId}`,
+    sql`delete from meeting_notes where lead_id = ${id} and business_id = ${businessId}`,
+    sql`delete from time_entries where lead_id = ${id} and business_id = ${businessId}`,
+    sql`delete from fixed_costs where lead_id = ${id} and business_id = ${businessId}`,
+    sql`delete from documents where lead_id = ${id} and business_id = ${businessId}`,
+    sql`delete from leads where id = ${id} and business_id = ${businessId}`,
+  ]);
+  return { logoPath: ((rows[0] as Record<string, unknown>).logo_path as string | null) ?? null };
 }
 
 export async function addLeadNote(
