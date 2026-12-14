@@ -266,7 +266,7 @@ export default async function ClientDetailPage({
       ? [
           {
             key: "finance",
-            label: "Billing",
+            label: "Billing & Hours",
             icon: <DollarSign size={15} />,
             color: "gold" as const,
             count:

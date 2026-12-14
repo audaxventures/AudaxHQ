@@ -157,7 +157,7 @@ export default async function TrackerPage({
         tone="navy"
         eyebrow="Billing & Hours"
         title="Hour & Cost Tracker"
-        description="Log hours and expenses against clients and leads — see profitability on each client's Finance & Time tab"
+        description="Log hours and expenses against clients and leads — see profitability on each client's Billing & Hours tab"
         action={
           <div className="flex items-center gap-3">
             {isOwner && (
