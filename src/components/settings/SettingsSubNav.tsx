@@ -40,7 +40,7 @@ const TABS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/settings/work-types", label: "Work Types", icon: Tag },
   { href: "/settings/lead-sources", label: "Lead Sources", icon: Target },
   { href: "/settings/todo-types", label: "To-Do Types", icon: CheckSquare },
-  { href: "/settings/invoice-aging", label: "Invoice Aging", icon: DollarSign },
+  { href: "/settings/invoice-aging", label: "Invoicing", icon: DollarSign },
   { href: "/settings/passcode", label: "Access", icon: Shield },
   { href: "/settings/data-export", label: "Data Export", icon: Upload },
   { href: "/settings/feedback", label: "Feedback", icon: MessageSquare },

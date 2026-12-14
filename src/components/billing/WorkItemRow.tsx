@@ -165,6 +165,7 @@ export function WorkItemRow({
   defaultHourlyRate,
   timeEntries = [],
   today,
+  nudgeDays = READY_TO_INVOICE_NUDGE_DAYS,
 }: {
   clientId: string;
   item: Invoice;
@@ -173,6 +174,8 @@ export function WorkItemRow({
   timeEntries?: WorkItemTimeEntry[];
   /** YYYY-MM-DD in the business's timezone — for "ready for N days" and the log-time date default. */
   today: string;
+  /** The workspace's Ready-to-invoice reminder threshold (Settings → Invoicing). */
+  nudgeDays?: number;
 }) {
   const [editing, setEditing] = useState(false);
   const [logging, setLogging] = useState(false);
@@ -200,7 +203,7 @@ export function WorkItemRow({
       ? Number(item.estimatedHours) * Number(item.hourlyRate)
       : null;
   const daysReady = item.status === "READY_TO_INVOICE" ? daysSince(item.statusChangedAt ?? item.createdAt, today) : null;
-  const readyTooLong = daysReady !== null && daysReady >= READY_TO_INVOICE_NUDGE_DAYS;
+  const readyTooLong = daysReady !== null && daysReady >= nudgeDays;
 
   return (
     <div className={cn("group rounded-xl border bg-white px-4 py-3", readyTooLong ? "border-burnt-300" : "border-navy-100")}>

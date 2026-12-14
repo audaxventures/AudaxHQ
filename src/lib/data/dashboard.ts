@@ -68,7 +68,9 @@ export async function getDashboardData(
   businessId: string,
   isOwner: boolean,
   accessibleClientIds: string[] | null,
-  selfAssigneeId: string | null
+  selfAssigneeId: string | null,
+  /** Ready-to-invoice reminder threshold, in days (Settings → Invoicing). */
+  readyToInvoiceNudgeDays: number = READY_TO_INVOICE_NUDGE_DAYS
 ): Promise<DashboardData> {
   const today = await getBusinessToday(businessId);
 
@@ -95,7 +97,7 @@ export async function getDashboardData(
       order by company_name asc
     `,
     isOwner ? getBillingSummary(businessId) : Promise.resolve(null),
-    isOwner ? listStaleReadyItems(businessId, today, READY_TO_INVOICE_NUDGE_DAYS) : Promise.resolve([]),
+    isOwner ? listStaleReadyItems(businessId, today, readyToInvoiceNudgeDays) : Promise.resolve([]),
     listHotFollowUps(businessId, today, accessibleClientIds),
     isOwner
       ? sql`
