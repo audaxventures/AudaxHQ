@@ -70,32 +70,6 @@ function TabPill({
 }
 
 /**
- * Hours used against the estimate, as a thin bar — amber from 80%, red once
- * over. Just the hours when there's no estimate. Time is only logged on
- * hourly items, so a fixed-fee item with no hours entered shows only its
- * estimate rather than a bar stuck at zero.
- */
-function HoursProgress({ hours, estimate, hourly }: { hours: number; estimate: number | null; hourly: boolean }) {
-  const fmt = (n: number) => `${Number(n.toFixed(2))}h`;
-  if (estimate === null) {
-    return hours > 0 ? <span className="text-navy-500">{fmt(hours)} logged</span> : null;
-  }
-  if (!hourly && hours === 0) return <span className="text-navy-500">est. {fmt(estimate)}</span>;
-  const ratio = hours / estimate;
-  const barClass = ratio > 1 ? "bg-brick-600" : ratio >= 0.8 ? "bg-gold-600" : "bg-sage-600";
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-navy-100">
-        <span className={cn("block h-full rounded-full", barClass)} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
-      </span>
-      <span className={cn("tabular-nums", ratio > 1 ? "font-semibold text-brick-600" : "text-navy-500")}>
-        {fmt(hours)} of {fmt(estimate)}
-      </span>
-    </span>
-  );
-}
-
-/**
  * The owner's dashboard snapshot of billable work: what's In progress and
  * what's Ready to invoice, from the Billing feature. Only billing work items
  * appear here — client to-dos keep their own card. Items needing attention
@@ -152,43 +126,29 @@ export function BillableWorkPanel({
           </p>
         ) : (
           <ul className="divide-y divide-navy-100 -mx-1">
-            {visible.map(({ item, hours, estimate, warning }) => (
-              <li key={item.id} className="flex items-start gap-3 px-1 py-2.5">
+            {visible.map(({ item, warning }) => (
+              // One line per item: who, what, status. Amounts and hours live on
+              // the Billing page; a flagged item keeps a warning icon, with the
+              // reason on hover.
+              <li key={item.id} className="flex items-center gap-3 px-1 py-2">
                 <Link href={`/clients/${item.clientId}`} className="shrink-0" aria-label={item.clientName}>
                   <AvatarChip name={item.clientName} color={item.clientColor} logoUrl={item.clientLogoUrl} />
                 </Link>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-2">
-                    <Link
-                      href={`/clients/${item.clientId}`}
-                      className="min-w-0 flex-1 truncate text-sm font-medium text-navy-900 hover:underline"
-                    >
-                      {item.label}
-                      <span className="font-normal text-navy-500"> · {item.clientName}</span>
-                    </Link>
-                    <span className="shrink-0 text-sm font-semibold tabular-nums text-navy-900">
-                      {formatCurrency(item.amount)}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                    <span className="rounded-full bg-navy-100 px-2 py-0.5 font-medium text-navy-600">
-                      {item.invoiceType === "HOURLY" ? "Hourly" : "Fixed fee"}
-                    </span>
-                    <HoursProgress hours={hours} estimate={estimate} hourly={item.invoiceType === "HOURLY"} />
-                    {item.quotedAmount !== null && (
-                      <span className="text-navy-400">of {formatCurrency(item.quotedAmount)} quoted</span>
-                    )}
-                    {warning && (
-                      <span className="flex items-center gap-1 font-semibold text-brick-600">
-                        <AlertTriangle size={11} />
-                        {warning}
-                      </span>
-                    )}
-                    <span className="ml-auto">
-                      <WorkItemStatusSelect clientId={item.clientId} item={item} />
-                    </span>
-                  </div>
-                </div>
+                <Link
+                  href={`/clients/${item.clientId}`}
+                  className="min-w-0 flex-1 truncate text-sm font-medium text-navy-900 hover:underline"
+                >
+                  {item.label}
+                  <span className="font-normal text-navy-500"> · {item.clientName}</span>
+                </Link>
+                {warning && (
+                  <span title={warning} aria-label={warning} className="shrink-0 text-brick-600">
+                    <AlertTriangle size={14} />
+                  </span>
+                )}
+                <span className="shrink-0">
+                  <WorkItemStatusSelect clientId={item.clientId} item={item} />
+                </span>
               </li>
             ))}
           </ul>
