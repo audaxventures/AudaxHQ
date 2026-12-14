@@ -223,7 +223,7 @@ export default async function LeadDetailPage({
       ? [
           {
             key: "cost-profitability",
-            label: "Cost & Profitability",
+            label: "Costs",
             icon: <DollarSign size={15} />,
             color: "teal" as const,
             count: costEntries.length,
