@@ -62,7 +62,6 @@ export function MobileTopBar({
           role={role}
           hasPartnersAccess={hasPartnersAccess}
           isAdmin={isAdmin}
-          businessName={businessName}
           onClose={() => setDrawerOpen(false)}
         />
       )}

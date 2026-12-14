@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { SidebarNavList } from "@/components/nav/SidebarNavList";
@@ -11,13 +12,11 @@ export function MobileSidebarDrawer({
   role,
   hasPartnersAccess,
   isAdmin,
-  businessName,
   onClose,
 }: {
   role: SessionRole;
   hasPartnersAccess?: boolean;
   isAdmin?: boolean;
-  businessName: string;
   onClose: () => void;
 }) {
   const [show, setShow] = useState(false);
@@ -58,11 +57,17 @@ export function MobileSidebarDrawer({
               "linear-gradient(180deg, rgba(10,20,36,0.45) 0%, rgba(10,20,36,0.55) 45%, rgba(10,20,36,0.82) 100%)",
           }}
         />
-        <div className="relative mb-6 flex shrink-0 items-start justify-between border-b border-navy-800/60 pb-5">
-          <div className="min-w-0">
-            <p className="font-heading text-2xl font-semibold text-cream-100 leading-tight">{businessName}</p>
-            <p className="mt-1.5 text-xs italic text-burnt-400">Your business command centre</p>
-          </div>
+        {/* Same as the desktop sidebar: product branding, linking home. */}
+        <div className="relative mb-6 flex shrink-0 items-center justify-between border-b border-navy-800/60 pb-5">
+          <Link
+            href="/"
+            onClick={onClose}
+            aria-label="Verclara — go to Dashboard"
+            className="opacity-80 transition-opacity hover:opacity-100"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset, sized by height */}
+            <img src="/hqlogo.png" alt="Verclara" className="h-8 w-auto" />
+          </Link>
           <button
             type="button"
             onClick={onClose}
