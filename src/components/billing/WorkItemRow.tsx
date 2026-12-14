@@ -1,16 +1,20 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Clock, ChevronRight, Pencil, Trash2, X } from "lucide-react";
+import { Check, Clock, ChevronRight, Pencil, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate, formatDateInput } from "@/lib/format";
 import { Input, Label } from "@/components/ui/Field";
 import { cn } from "@/lib/cn";
 import {
   INVOICE_STATUS_LABELS,
   INVOICE_STATUS_ORDER,
+  QUOTE_FOLLOW_UP_DAYS,
+  QUOTE_STATUS_ORDER,
   READY_TO_INVOICE_NUDGE_DAYS,
   daysSince,
+  isQuoteStatus,
+  quoteValue,
   type Invoice,
   type InvoiceStatus,
 } from "@/lib/types";
@@ -19,13 +23,22 @@ import { deleteInvoice, deleteWorkItemTimeEntry, logTimeOnWorkItem, setWorkItemS
 import { WorkItemForm } from "@/components/billing/WorkItemForm";
 
 const STATUS_PILL_CLASSES: Record<InvoiceStatus, string> = {
+  QUOTE_DRAFT: "border-dashed border-navy-300 bg-white text-navy-500",
+  QUOTE_SENT: "border-violet-100 bg-violet-100 text-violet-600",
+  QUOTE_DECLINED: "border-brick-100 bg-brick-100 text-brick-600",
+  QUOTE_EXPIRED: "border-slate-100 bg-slate-100 text-slate-600",
   NOT_INVOICED: "border-navy-200 bg-white text-navy-700",
   READY_TO_INVOICE: "border-burnt-300 bg-burnt-100 text-burnt-700",
   INVOICED: "border-sage-100 bg-sage-100 text-sage-600",
   PAID: "border-sage-100 bg-sage-100 text-sage-600",
 };
 
-/** The one-click status control — a native select styled as a status pill, so changing status never needs the edit form. */
+/**
+ * The one-click status control — a native select styled as a status pill, so
+ * changing status never needs the edit form. A quote offers the quote
+ * statuses plus "Accepted", which moves it into billable work (In progress);
+ * a work item offers the work statuses.
+ */
 export function WorkItemStatusSelect({ clientId, item }: { clientId: string; item: Invoice }) {
   const [pending, startTransition] = useTransition();
   const [optimistic, setOptimistic] = useState<InvoiceStatus>(item.status);
@@ -48,17 +61,33 @@ export function WorkItemStatusSelect({ clientId, item }: { clientId: string; ite
         STATUS_PILL_CLASSES[status]
       )}
     >
-      {INVOICE_STATUS_ORDER.map((s) => (
-        <option key={s} value={s}>
-          {INVOICE_STATUS_LABELS[s]}
-        </option>
-      ))}
+      {isQuoteStatus(item.status) ? (
+        <>
+          {QUOTE_STATUS_ORDER.map((s) => (
+            <option key={s} value={s}>
+              {INVOICE_STATUS_LABELS[s]}
+            </option>
+          ))}
+          <option value="NOT_INVOICED">Accepted</option>
+        </>
+      ) : (
+        INVOICE_STATUS_ORDER.map((s) => (
+          <option key={s} value={s}>
+            {INVOICE_STATUS_LABELS[s]}
+          </option>
+        ))
+      )}
     </select>
   );
 }
 
 function hoursSummary(item: Invoice): { text: string; over: boolean } | null {
   const est = item.estimatedHours !== null ? Number(item.estimatedHours) : null;
+  if (isQuoteStatus(item.status)) {
+    // A quote has no billable hours yet — show what's being proposed.
+    if (item.invoiceType === "HOURLY") return { text: `${est ?? 0}h × ${formatCurrency(item.hourlyRate ?? 0)}/hr`, over: false };
+    return est === null ? null : { text: `est. ${est}h`, over: false };
+  }
   if (item.invoiceType === "HOURLY") {
     const hours = item.hours !== null ? Number(item.hours) : 0;
     const rate = formatCurrency(item.hourlyRate ?? 0);
@@ -166,6 +195,7 @@ export function WorkItemRow({
   timeEntries = [],
   today,
   nudgeDays = READY_TO_INVOICE_NUDGE_DAYS,
+  quoteFollowUpDays = QUOTE_FOLLOW_UP_DAYS,
 }: {
   clientId: string;
   item: Invoice;
@@ -176,8 +206,11 @@ export function WorkItemRow({
   today: string;
   /** The workspace's Ready-to-invoice reminder threshold (Settings → Invoicing). */
   nudgeDays?: number;
+  /** The workspace's quote follow-up threshold (Settings → Invoicing). */
+  quoteFollowUpDays?: number;
 }) {
   const [editing, setEditing] = useState(false);
+  const [accepting, startAccept] = useTransition();
   const [logging, setLogging] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [, startTransition] = useTransition();
@@ -197,16 +230,31 @@ export function WorkItemRow({
 
   const summary = hoursSummary(item);
   const isBilled = item.status === "INVOICED" || item.status === "PAID";
-  const canLogTime = item.invoiceType === "HOURLY" && !isBilled;
+  const isQuote = isQuoteStatus(item.status);
+  const isOpenQuote = item.status === "QUOTE_DRAFT" || item.status === "QUOTE_SENT";
+  const canLogTime = item.invoiceType === "HOURLY" && !isBilled && !isQuote;
+  const daysSent =
+    item.status === "QUOTE_SENT" ? daysSince(item.quoteSentDate ?? item.statusChangedAt ?? item.createdAt, today) : null;
+  const pastValidUntil =
+    item.status === "QUOTE_SENT" && item.quoteValidUntil !== null && formatDateInput(item.quoteValidUntil) < today;
+  const needsFollowUp = (daysSent !== null && daysSent >= quoteFollowUpDays) || pastValidUntil;
+  // Accepted quotes keep what was quoted, so billed work can be compared to it.
+  const overQuote = !isQuote && item.quotedAmount !== null && Number(item.amount) > Number(item.quotedAmount);
   const estimatedAmount =
-    item.invoiceType === "HOURLY" && !Number(item.hours) && item.estimatedHours && Number(item.hourlyRate)
+    !isQuote && item.invoiceType === "HOURLY" && !Number(item.hours) && item.estimatedHours && Number(item.hourlyRate)
       ? Number(item.estimatedHours) * Number(item.hourlyRate)
       : null;
   const daysReady = item.status === "READY_TO_INVOICE" ? daysSince(item.statusChangedAt ?? item.createdAt, today) : null;
   const readyTooLong = daysReady !== null && daysReady >= nudgeDays;
 
   return (
-    <div className={cn("group rounded-xl border bg-white px-4 py-3", readyTooLong ? "border-burnt-300" : "border-navy-100")}>
+    <div
+      className={cn(
+        "group rounded-xl border bg-white px-4 py-3",
+        readyTooLong || needsFollowUp ? "border-burnt-300" : "border-navy-100",
+        (item.status === "QUOTE_DECLINED" || item.status === "QUOTE_EXPIRED") && "opacity-75"
+      )}
+    >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -219,6 +267,18 @@ export function WorkItemRow({
               <span className={cn("text-xs", readyTooLong ? "font-semibold text-burnt-600" : "text-navy-400")}>
                 {daysReady === 0 ? "Ready today" : `Ready for ${daysReady} ${daysReady === 1 ? "day" : "days"}`}
                 {readyTooLong && " — time to invoice"}
+              </span>
+            )}
+            {item.status === "QUOTE_DRAFT" && <span className="text-xs text-navy-400">Not sent yet</span>}
+            {daysSent !== null && (
+              <span className={cn("text-xs", needsFollowUp ? "font-semibold text-burnt-600" : "text-navy-400")}>
+                {daysSent === 0 ? "Sent today" : `Sent ${daysSent} ${daysSent === 1 ? "day" : "days"} ago`}
+                {needsFollowUp && " — follow up"}
+              </span>
+            )}
+            {(item.status === "QUOTE_DECLINED" || item.status === "QUOTE_EXPIRED") && item.quoteDecidedDate && (
+              <span className="text-xs text-navy-400">
+                {INVOICE_STATUS_LABELS[item.status]} {formatDate(item.quoteDecidedDate)}
               </span>
             )}
           </div>
@@ -235,6 +295,20 @@ export function WorkItemRow({
                 <ChevronRight size={12} className={cn("transition-transform", showLog && "rotate-90")} />
               </button>
             )}
+            {isOpenQuote && item.quoteValidUntil && (
+              <span className={cn(pastValidUntil ? "font-semibold text-brick-600" : "text-navy-400")}>
+                {summary && " · "}
+                {pastValidUntil ? "Expired" : "Valid until"} {formatDate(item.quoteValidUntil)}
+              </span>
+            )}
+            {item.quotedAmount !== null && !isQuote && (
+              <span className={cn(overQuote ? "font-semibold text-brick-600" : "text-navy-400")}>
+                {summary && " · "}
+                Quoted {formatCurrency(item.quotedAmount)}
+                {item.quotedHours !== null && ` (${Number(item.quotedHours)}h)`}
+                {overQuote && " — over quote"}
+              </span>
+            )}
             {isBilled && (
               <span className="text-navy-400">
                 {summary && " · "}
@@ -245,7 +319,18 @@ export function WorkItemRow({
           </p>
           {item.description && <p className="mt-1 text-xs text-navy-400 line-clamp-2">{item.description}</p>}
         </div>
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-3 sm:shrink-0 sm:flex-nowrap">
+          {isOpenQuote && (
+            <button
+              type="button"
+              disabled={accepting}
+              onClick={() => startAccept(async () => setWorkItemStatus(clientId, item.id, "NOT_INVOICED"))}
+              title="The client said yes — move this into billable work (In progress)"
+              className="flex items-center gap-1 rounded-lg border border-sage-100 bg-sage-100 px-2.5 py-1 text-xs font-medium text-sage-600 hover:border-sage-600 cursor-pointer disabled:opacity-50"
+            >
+              <Check size={13} /> Accept
+            </button>
+          )}
           {canLogTime && !logging && (
             <button
               type="button"
@@ -256,7 +341,10 @@ export function WorkItemRow({
             </button>
           )}
           <div className="text-right">
-            <p className="font-heading text-base text-navy-900 tabular-nums">{formatCurrency(item.amount)}</p>
+            <p className="font-heading text-base text-navy-900 tabular-nums">
+              {formatCurrency(isQuote ? quoteValue(item) : item.amount)}
+            </p>
+            {isQuote && <p className="text-[11px] text-navy-400">quoted</p>}
             {estimatedAmount !== null && (
               <p className="text-[11px] text-navy-400 tabular-nums">est. {formatCurrency(estimatedAmount)}</p>
             )}
@@ -275,7 +363,9 @@ export function WorkItemRow({
               type="button"
               onClick={() => {
                 const note =
-                  item.timeEntryCount > 0 ? " Its logged time stays on the Hours & costs page as unbilled hours." : "";
+                  isQuote
+                    ? " To keep a record of a quote the client turned down, mark it Declined instead."
+                    : item.timeEntryCount > 0 ? " Its logged time stays on the Hours & costs page as unbilled hours." : "";
                 if (!window.confirm(`Delete "${item.label}"? This can't be undone.${note}`)) return;
                 startTransition(async () => deleteInvoice(clientId, item.id));
               }}

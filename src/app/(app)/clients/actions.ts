@@ -219,9 +219,20 @@ const invoiceSchema = z.object({
   estimatedHours: z.coerce.number().min(0).optional(),
   description: z.string().optional(),
   invoiceRef: z.string().trim().optional(),
-  status: z.enum(["NOT_INVOICED", "READY_TO_INVOICE", "INVOICED", "PAID"]),
+  status: z.enum([
+    "QUOTE_DRAFT",
+    "QUOTE_SENT",
+    "QUOTE_DECLINED",
+    "QUOTE_EXPIRED",
+    "NOT_INVOICED",
+    "READY_TO_INVOICE",
+    "INVOICED",
+    "PAID",
+  ]),
   invoicedDate: z.string().optional(),
   paidDate: z.string().optional(),
+  quoteSentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  quoteValidUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 function parseInvoiceForm(formData: FormData) {
@@ -237,7 +248,10 @@ function parseInvoiceForm(formData: FormData) {
     status: formData.get("status") || "NOT_INVOICED",
     invoicedDate: formData.get("invoicedDate") || undefined,
     paidDate: formData.get("paidDate") || undefined,
+    quoteSentDate: formData.get("quoteSentDate") || undefined,
+    quoteValidUntil: formData.get("quoteValidUntil") || undefined,
   });
+  const isQuote = parsed.status.startsWith("QUOTE_");
 
   const shared = {
     label: parsed.label,
@@ -247,12 +261,15 @@ function parseInvoiceForm(formData: FormData) {
     status: parsed.status,
     invoicedDate: parsed.invoicedDate ?? null,
     paidDate: parsed.paidDate ?? null,
+    quoteSentDate: parsed.quoteSentDate ?? null,
+    quoteValidUntil: parsed.quoteValidUntil ?? null,
   };
 
   if (parsed.invoiceType === "HOURLY") {
     // Hours can be left blank while work is just starting — the item then
-    // sits at $0 until billable hours are filled in.
-    const hours = parsed.hours ?? null;
+    // sits at $0 until billable hours are filled in. A quote has no billable
+    // hours yet: an hourly quote is its estimated hours × rate.
+    const hours = isQuote ? null : (parsed.hours ?? null);
     const hourlyRate = parsed.hourlyRate ?? 0;
     return { ...shared, invoiceType: "HOURLY" as const, hours, hourlyRate, amount: (hours ?? 0) * hourlyRate };
   }
@@ -267,7 +284,9 @@ function parseInvoiceForm(formData: FormData) {
  * feature keys off invoicedDate). Defaults each date to today the moment its
  * status is reached, but never overwrites an already-set date.
  */
-function backfillInvoiceDates<T extends { status: string; invoicedDate: string | null; paidDate: string | null }>(
+function backfillInvoiceDates<
+  T extends { status: string; invoicedDate: string | null; paidDate: string | null; quoteSentDate: string | null },
+>(
   input: T,
   today: string
 ): T {
@@ -276,7 +295,10 @@ function backfillInvoiceDates<T extends { status: string; invoicedDate: string |
   // dates, and only PAID carries a paid date — same rule as setInvoiceStatus.
   const invoicedDate = billed ? input.invoicedDate || today : null;
   const paidDate = input.status === "PAID" ? input.paidDate || today : null;
-  return { ...input, invoicedDate, paidDate };
+  // A draft quote hasn't gone out; a sent one defaults to going out today.
+  const quoteSentDate =
+    input.status === "QUOTE_DRAFT" ? null : input.status === "QUOTE_SENT" ? input.quoteSentDate || today : input.quoteSentDate;
+  return { ...input, invoicedDate, paidDate, quoteSentDate };
 }
 
 async function requireOwnerClientAccess(clientId: string) {
@@ -308,7 +330,8 @@ export async function addWorkItemForClient(formData: FormData) {
 }
 
 /**
- * One-click status change (In progress → Ready to invoice → Invoiced → Paid)
+ * One-click status change (Draft quote → Quote sent → accepted: In progress
+ * → Ready to invoice → Invoiced → Paid)
  * from the Billing views — see setInvoiceStatus for how the invoiced/paid
  * dates follow the status.
  */
@@ -333,6 +356,9 @@ export async function logTimeOnWorkItem(clientId: string, itemId: string, formDa
   if (item.invoiceType !== "HOURLY") throw new Error("Time can only be logged on hourly work items.");
   if (item.status === "INVOICED" || item.status === "PAID") {
     throw new Error("This work item has already been invoiced — add a new work item for more time.");
+  }
+  if (item.status.startsWith("QUOTE_")) {
+    throw new Error("This is still a quote — accept it before logging time against it.");
   }
   const parsed = z
     .object({
@@ -424,7 +450,7 @@ export async function updateInvoice(clientId: string, invoiceId: string, formDat
   const user = await requireOwnerClientAccess(clientId);
   const today = await getBusinessToday(user.businessId);
   const input = backfillInvoiceDates(parseInvoiceForm(formData), today);
-  await clients.updateInvoice(invoiceId, user.businessId, input);
+  await clients.updateInvoice(invoiceId, user.businessId, input, today);
   revalidateBilling(clientId);
 }
 

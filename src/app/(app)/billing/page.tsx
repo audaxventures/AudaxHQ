@@ -13,9 +13,9 @@ import { listClients } from "@/lib/data/clients";
 import { requireOwner } from "@/lib/currentUser";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import type { InvoiceStatus } from "@/lib/types";
+import { quoteValue, type InvoiceStatus } from "@/lib/types";
 
-type View = "ready" | "progress" | "invoiced";
+type View = "ready" | "progress" | "quotes" | "invoiced";
 
 const VIEWS: Record<View, { label: string; statuses: InvoiceStatus[]; empty: { title: string; description: string } }> = {
   ready: {
@@ -32,6 +32,15 @@ const VIEWS: Record<View, { label: string; statuses: InvoiceStatus[]; empty: { t
     empty: {
       title: "No work in progress",
       description: "Add a work item for anything billable you're working on — hourly or project-based.",
+    },
+  },
+  quotes: {
+    label: "Quotes",
+    statuses: ["QUOTE_SENT", "QUOTE_DRAFT"],
+    empty: {
+      title: "No open quotes",
+      description:
+        "Use New quote to track work you've proposed to a client. When they accept, it moves into In progress. Declined and expired quotes stay on each client's Billing tab.",
     },
   },
   invoiced: {
@@ -67,7 +76,7 @@ function groupByClient(items: WorkItem[]) {
 export default async function BillingPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const { view: rawView } = await searchParams;
   const user = await requireOwner();
-  const view: View = rawView === "progress" || rawView === "invoiced" ? rawView : "ready";
+  const view: View = rawView === "progress" || rawView === "quotes" || rawView === "invoiced" ? rawView : "ready";
 
   const [items, summary, clients, today] = await Promise.all([
     listWorkItems(user.businessId, VIEWS[view].statuses, { limit: view === "invoiced" ? 100 : undefined }),
@@ -88,6 +97,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const counts: Record<View, number | null> = {
     ready: summary.readyCount,
     progress: summary.inProgressCount,
+    quotes: summary.openQuoteCount,
     invoiced: null,
   };
 
@@ -99,11 +109,16 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         eyebrow="Finance & Time"
         title="Billing"
         description="The work you're doing for each client, and what still needs to be invoiced."
-        action={<AddWorkItemButton clients={clientOptions} />}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <AddWorkItemButton clients={clientOptions} quote />
+            <AddWorkItemButton clients={clientOptions} />
+          </div>
+        }
       />
       <FinanceTabs active="billing" />
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card tone={summary.readyCount > 0 ? "burnt" : "slate"} variant="solid" className="p-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-navy-600">Ready to invoice</p>
           <p className="mt-1 font-heading text-2xl font-semibold text-navy-900 tabular-nums">
@@ -122,6 +137,20 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           </p>
           <p className="mt-0.5 text-xs text-navy-500">
             {summary.inProgressCount} {summary.inProgressCount === 1 ? "item" : "items"} underway
+          </p>
+        </Card>
+        <Card tone="slate" variant="solid" className="p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-navy-600">Open quotes</p>
+          <p className="mt-1 font-heading text-2xl font-semibold text-navy-900 tabular-nums">
+            {formatCurrency(summary.openQuoteTotal)}
+          </p>
+          <p className="mt-0.5 text-xs text-navy-500">
+            {summary.openQuoteCount === 0
+              ? "Nothing quoted right now"
+              : `${summary.sentQuoteCount} sent, waiting on an answer` +
+                (summary.openQuoteCount > summary.sentQuoteCount
+                  ? ` · ${summary.openQuoteCount - summary.sentQuoteCount} draft`
+                  : "")}
           </p>
         </Card>
       </div>
@@ -162,7 +191,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       ) : (
         <div className="space-y-5">
           {groups.map((group) => {
-            const subtotal = group.items.reduce((sum, i) => sum + Number(i.amount), 0);
+            const subtotal = group.items.reduce(
+              (sum, i) => sum + (view === "quotes" ? quoteValue(i) : Number(i.amount)),
+              0
+            );
             return (
               <Card key={group.clientId} className="p-4 sm:p-5">
                 <div className="mb-3 flex items-center justify-between gap-3">
@@ -189,6 +221,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                       timeEntries={timeEntries.filter((e) => e.workItemId === item.id)}
                       today={today}
                       nudgeDays={user.business.readyToInvoiceNudgeDays}
+                      quoteFollowUpDays={user.business.quoteFollowUpDays}
                     />
                   ))}
                 </div>

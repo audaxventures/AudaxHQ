@@ -15,7 +15,9 @@ export default async function ClientsPage({
 }: {
   searchParams: Promise<{ status?: string; type?: string; view?: string }>;
 }) {
-  const { status, type, view } = await searchParams;
+  const { status: statusParam, type, view } = await searchParams;
+  // Default to active clients; "ALL" shows every status.
+  const status = statusParam ?? "ACTIVE";
   const isGrid = view === "grid";
 
   const user = await requireCurrentUser();
@@ -23,7 +25,7 @@ export default async function ClientsPage({
   const accessibleClientIds = await accessibleClientIdsFor(user);
 
   const clients = await listClients(user.businessId, {
-    status: status as ClientStatus | undefined,
+    status: status === "ALL" ? undefined : (status as ClientStatus),
     type: type as ClientType | undefined,
     accessibleClientIds,
   });

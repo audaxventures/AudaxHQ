@@ -1,8 +1,8 @@
 import { sql } from "@/lib/db";
 import { sendDailyBriefEmail } from "@/lib/email";
 import { formatCurrency, formatDateInput } from "@/lib/format";
-import { listWorkItems } from "@/lib/data/billing";
-import { daysSince } from "@/lib/types";
+import { listStaleQuotes, listWorkItems } from "@/lib/data/billing";
+import { QUOTE_FOLLOW_UP_DAYS, daysSince } from "@/lib/types";
 
 export interface DailyBriefItem {
   id: string;
@@ -152,6 +152,18 @@ async function getReadyToInvoiceItems(businessId: string, today: string): Promis
   });
 }
 
+/** The owner's quote follow-up lines — sent quotes with no answer past the workspace's threshold, or past their valid-until date. */
+async function getQuotesToFollowUp(businessId: string, today: string): Promise<{ label: string; link: string; dueDate: string }[]> {
+  const rows = await sql`select quote_follow_up_days from businesses where id = ${businessId}`;
+  const minDays = Number((rows[0] as Record<string, unknown> | undefined)?.quote_follow_up_days ?? QUOTE_FOLLOW_UP_DAYS);
+  const quotes = await listStaleQuotes(businessId, today, minDays);
+  return quotes.slice(0, TO_INVOICE_LIMIT).map((q) => ({
+    label: `${q.clientName} — ${q.label} · ${formatCurrency(q.value)} (${q.pastValidUntil ? "past valid-until date" : `sent ${q.daysSent} ${q.daysSent === 1 ? "day" : "days"} ago`})`,
+    link: "/billing?view=quotes",
+    dueDate: today,
+  }));
+}
+
 /** Assembles and sends one recipient's Daily Brief — the shared step between the hourly cron sweep (api/cron/daily-brief) and the "send me a test brief" button in Settings > Notifications. Not preference-gated itself; callers decide who's eligible before reaching here. */
 export async function sendDailyBriefToRecipient(
   businessId: string,
@@ -160,9 +172,13 @@ export async function sendDailyBriefToRecipient(
 ): Promise<void> {
   const data = await getDailyBriefItems(businessId, recipient.teamMemberId, today);
   // Client billing is owner-only, same as everywhere else in the app.
-  const toInvoice = recipient.teamMemberId === null ? await getReadyToInvoiceItems(businessId, today) : [];
+  const isOwner = recipient.teamMemberId === null;
+  const [toInvoice, quotesToFollowUp] = isOwner
+    ? await Promise.all([getReadyToInvoiceItems(businessId, today), getQuotesToFollowUp(businessId, today)])
+    : [[], []];
   await sendDailyBriefEmail({
     toInvoice,
+    quotesToFollowUp,
     to: recipient.email,
     recipientName: recipient.name,
     today,

@@ -5,7 +5,15 @@ export type ClientStatus = "ACTIVE" | "PAUSED" | "CHURNED";
  * NOT_INVOICED ("In progress") → READY_TO_INVOICE → INVOICED → PAID (optional).
  * Only INVOICED and PAID count as revenue — see BILLED_INVOICE_STATUSES.
  */
-export type InvoiceStatus = "NOT_INVOICED" | "READY_TO_INVOICE" | "INVOICED" | "PAID";
+export type InvoiceStatus =
+  | "QUOTE_DRAFT"
+  | "QUOTE_SENT"
+  | "QUOTE_DECLINED"
+  | "QUOTE_EXPIRED"
+  | "NOT_INVOICED"
+  | "READY_TO_INVOICE"
+  | "INVOICED"
+  | "PAID";
 export type InvoiceType = "FIXED" | "HOURLY";
 export type LeadStatus =
   | "NEW"
@@ -88,6 +96,14 @@ export interface Invoice {
   timeEntryCount: number;
   invoicedDate: string | null;
   paidDate: string | null;
+  /** Quotes (migration 058): when the quote went out, and the optional date it's good until. */
+  quoteSentDate: string | null;
+  quoteValidUntil: string | null;
+  /** When the quote was accepted, declined or expired. */
+  quoteDecidedDate: string | null;
+  /** What was quoted, snapshotted when the quote was accepted — null for work that was never a quote. */
+  quotedAmount: string | null;
+  quotedHours: string | null;
   periodMonth: number | null;
   periodYear: number | null;
   /** Set once at creation (defaulted from the client's work type), never rewritten on edit — see migration 035. */
@@ -554,6 +570,7 @@ export interface Business {
   invoiceAgingOverDays: number;
   /** Days a work item can sit in Ready to invoice before it's flagged (Settings → Invoicing, migration 057). */
   readyToInvoiceNudgeDays: number;
+  quoteFollowUpDays: number;
   /** Set by the platform admin portal — a suspended workspace's owner and team can no longer log in, but its data is untouched. Null means active. */
   suspendedAt: string | null;
   /** Set once the owner dismisses the first-login welcome popup — null means it hasn't been shown/dismissed yet. */
@@ -686,13 +703,39 @@ export const CLIENT_TYPE_LABELS: Record<ClientType, string> = {
 export const CLIENT_TYPE_ORDER: ClientType[] = ["PROJECT", "RECURRING"];
 
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+  QUOTE_DRAFT: "Draft quote",
+  QUOTE_SENT: "Quote sent",
+  QUOTE_DECLINED: "Declined",
+  QUOTE_EXPIRED: "Expired",
   NOT_INVOICED: "In progress",
   READY_TO_INVOICE: "Ready to invoice",
   INVOICED: "Invoiced",
   PAID: "Paid",
 };
 
+/** The work statuses, in order — what a work item moves through once it's real, billable work. */
 export const INVOICE_STATUS_ORDER: InvoiceStatus[] = ["NOT_INVOICED", "READY_TO_INVOICE", "INVOICED", "PAID"];
+
+/** The quote statuses, in order. Accepting a quote moves it to NOT_INVOICED ("In progress"). */
+export const QUOTE_STATUS_ORDER: InvoiceStatus[] = ["QUOTE_DRAFT", "QUOTE_SENT", "QUOTE_DECLINED", "QUOTE_EXPIRED"];
+
+/** Quotes still waiting on an answer (or still being written). */
+export const OPEN_QUOTE_STATUSES: InvoiceStatus[] = ["QUOTE_DRAFT", "QUOTE_SENT"];
+
+/** Quote statuses are neither revenue nor unbilled work — they're what's been offered to the client. */
+export function isQuoteStatus(status: InvoiceStatus): boolean {
+  return status.startsWith("QUOTE_");
+}
+
+/**
+ * What a quote is worth: the fee for a project quote, estimated hours × rate
+ * for an hourly one (an hourly item's `amount` is billable hours × rate,
+ * which is $0 until work starts).
+ */
+export function quoteValue(item: Pick<Invoice, "invoiceType" | "amount" | "estimatedHours" | "hourlyRate">): number {
+  if (item.invoiceType === "HOURLY") return Number(item.estimatedHours ?? 0) * Number(item.hourlyRate ?? 0);
+  return Number(item.amount);
+}
 
 /** The statuses that count as revenue (actually billed to the client). NOT_INVOICED and READY_TO_INVOICE are unbilled work, never revenue. */
 export const BILLED_INVOICE_STATUSES: InvoiceStatus[] = ["INVOICED", "PAID"];
@@ -703,6 +746,9 @@ export function isBilledStatus(status: InvoiceStatus): boolean {
 
 /** Default for Business.readyToInvoiceNudgeDays — a work item sitting in Ready to invoice this long gets flagged (Billing page, dashboard). Each workspace can change it in Settings → Invoicing. */
 export const READY_TO_INVOICE_NUDGE_DAYS = 7;
+
+/** Default for Business.quoteFollowUpDays — a sent quote with no answer after this long gets flagged (Billing, dashboard, Daily Brief). Each workspace can change it in Settings → Invoicing. */
+export const QUOTE_FOLLOW_UP_DAYS = 7;
 
 /** Whole days from `since` (a timestamp or date) to `today` (YYYY-MM-DD, already in the business's timezone). Never negative. */
 export function daysSince(since: string | Date, today: string): number {

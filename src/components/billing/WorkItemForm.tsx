@@ -5,7 +5,15 @@ import { Check, X } from "lucide-react";
 import { Input, Select, Label, FieldGroup, Textarea } from "@/components/ui/Field";
 import { formatCurrency, formatDateInput } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { INVOICE_STATUS_LABELS, INVOICE_STATUS_ORDER, type Invoice, type InvoiceType } from "@/lib/types";
+import {
+  INVOICE_STATUS_LABELS,
+  INVOICE_STATUS_ORDER,
+  QUOTE_STATUS_ORDER,
+  isQuoteStatus,
+  type Invoice,
+  type InvoiceStatus,
+  type InvoiceType,
+} from "@/lib/types";
 import { addInvoice, addWorkItemForClient, updateInvoice } from "@/app/(app)/clients/actions";
 
 export interface ClientOption {
@@ -40,7 +48,9 @@ function TypeToggle({ value, onChange }: { value: InvoiceType; onChange: (type: 
 }
 
 /**
- * Add/edit form for a billing work item. Three ways to use it:
+ * Add/edit form for a billing work item or quote (a quote is a work item in
+ * one of the quote statuses — see migration 058). Pass `quote` to start a new
+ * item as a Draft quote. Three ways to use it:
  * - edit: pass `item` (and its `clientId`);
  * - add on a client's page: pass `clientId`;
  * - add on the cross-client Billing page: pass `clients` to show a client picker.
@@ -50,12 +60,15 @@ export function WorkItemForm({
   clientId,
   clients,
   defaultHourlyRate,
+  quote = false,
   onDone,
 }: {
   item?: Invoice;
   clientId?: string;
   clients?: ClientOption[];
   defaultHourlyRate?: string | number | null;
+  /** New item starts as a Draft quote rather than In-progress work. */
+  quote?: boolean;
   onDone: () => void;
 }) {
   const isEdit = Boolean(item);
@@ -68,8 +81,11 @@ export function WorkItemForm({
   const fallbackRate = defaultHourlyRate ?? pickedClient?.hourlyRate ?? "";
   const [hours, setHours] = useState(item?.hours ?? "");
   const [rate, setRate] = useState<string>(String(item?.hourlyRate ?? (fallbackRate || "")));
-  const [status, setStatus] = useState(item?.status ?? "NOT_INVOICED");
+  const [status, setStatus] = useState<InvoiceStatus>(item?.status ?? (quote ? "QUOTE_DRAFT" : "NOT_INVOICED"));
+  const [estimate, setEstimate] = useState<string>(item?.estimatedHours ?? "");
+  const isQuote = isQuoteStatus(status);
   const hourlyTotal = (Number(hours) || 0) * (Number(rate) || 0);
+  const hourlyQuote = (Number(estimate) || 0) * (Number(rate) || 0);
   const hoursFromLog = (item?.timeEntryCount ?? 0) > 0;
   const idp = item ? `wi-${item.id}` : "wi-new";
 
@@ -140,23 +156,26 @@ export function WorkItemForm({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {invoiceType === "HOURLY" ? (
           <>
-            <FieldGroup>
-              <Label htmlFor={`${idp}-hours`}>Billable hours</Label>
-              <Input
-                id={`${idp}-hours`}
-                name="hours"
-                type="number"
-                step="0.25"
-                min="0"
-                value={hours}
-                onChange={(e) => setHours(e.target.value)}
-                placeholder="0"
-                // Once time is logged against the item, its hours come from that log.
-                readOnly={hoursFromLog}
-                className={hoursFromLog ? "bg-navy-100/40 text-navy-500" : undefined}
-              />
-              {hoursFromLog && <p className="mt-1 text-[11px] text-navy-400">From the time log</p>}
-            </FieldGroup>
+            {/* A quote has no billable hours yet — it's priced on estimated hours × rate. */}
+            {!isQuote && (
+              <FieldGroup>
+                <Label htmlFor={`${idp}-hours`}>Billable hours</Label>
+                <Input
+                  id={`${idp}-hours`}
+                  name="hours"
+                  type="number"
+                  step="0.25"
+                  min="0"
+                  value={hours}
+                  onChange={(e) => setHours(e.target.value)}
+                  placeholder="0"
+                  // Once time is logged against the item, its hours come from that log.
+                  readOnly={hoursFromLog}
+                  className={hoursFromLog ? "bg-navy-100/40 text-navy-500" : undefined}
+                />
+                {hoursFromLog && <p className="mt-1 text-[11px] text-navy-400">From the time log</p>}
+              </FieldGroup>
+            )}
             <FieldGroup>
               <Label htmlFor={`${idp}-rate`}>Rate ($/hr)</Label>
               <Input
@@ -173,7 +192,7 @@ export function WorkItemForm({
           </>
         ) : (
           <FieldGroup>
-            <Label htmlFor={`${idp}-amount`}>Fee ($)</Label>
+            <Label htmlFor={`${idp}-amount`}>{isQuote ? "Quoted fee ($)" : "Fee ($)"}</Label>
             <Input
               id={`${idp}-amount`}
               name="amount"
@@ -186,20 +205,30 @@ export function WorkItemForm({
           </FieldGroup>
         )}
         <FieldGroup>
-          <Label htmlFor={`${idp}-est`}>Estimated hours</Label>
+          <Label htmlFor={`${idp}-est`} required={isQuote && invoiceType === "HOURLY"}>
+            Estimated hours
+          </Label>
           <Input
             id={`${idp}-est`}
             name="estimatedHours"
             type="number"
             step="0.25"
             min="0"
-            defaultValue={item?.estimatedHours ?? undefined}
-            placeholder="Optional"
+            value={estimate}
+            onChange={(e) => setEstimate(e.target.value)}
+            placeholder={isQuote && invoiceType === "HOURLY" ? "0" : "Optional"}
+            required={isQuote && invoiceType === "HOURLY"}
           />
         </FieldGroup>
       </div>
 
-      {invoiceType === "HOURLY" && (
+      {invoiceType === "HOURLY" && isQuote && (
+        <p className="text-xs text-navy-500">
+          Quote: <span className="font-semibold text-navy-900">{formatCurrency(hourlyQuote)}</span>
+          {" — estimated hours × rate. Once accepted, billable hours come from the time you log."}
+        </p>
+      )}
+      {invoiceType === "HOURLY" && !isQuote && (
         <p className="text-xs text-navy-500">
           To bill: <span className="font-semibold text-navy-900">{formatCurrency(hourlyTotal)}</span>
           {!hours && " — fill in billable hours, or use Log time on the item as the work happens."}
@@ -213,23 +242,64 @@ export function WorkItemForm({
             id={`${idp}-status`}
             name="status"
             value={status}
-            onChange={(e) => setStatus(e.target.value as typeof status)}
+            onChange={(e) => setStatus(e.target.value as InvoiceStatus)}
           >
-            {INVOICE_STATUS_ORDER.map((s) => (
-              <option key={s} value={s}>
-                {INVOICE_STATUS_LABELS[s]}
-                {s === "PAID" ? " (optional)" : ""}
-              </option>
-            ))}
+            <optgroup label="Quote">
+              {QUOTE_STATUS_ORDER.map((s) => (
+                <option key={s} value={s}>
+                  {INVOICE_STATUS_LABELS[s]}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={isQuoteStatus(item?.status ?? status) ? "Accepted — billable work" : "Billable work"}>
+              {INVOICE_STATUS_ORDER.map((s) => (
+                <option key={s} value={s}>
+                  {INVOICE_STATUS_LABELS[s]}
+                  {s === "PAID" ? " (optional)" : ""}
+                </option>
+              ))}
+            </optgroup>
           </Select>
         </FieldGroup>
-        {(isEdit || status === "INVOICED" || status === "PAID") && (
+        {isQuote && status !== "QUOTE_DRAFT" && (
+          <FieldGroup>
+            <Label htmlFor={`${idp}-sent`}>Sent on</Label>
+            <Input
+              id={`${idp}-sent`}
+              name="quoteSentDate"
+              type="date"
+              defaultValue={formatDateInput(item?.quoteSentDate)}
+            />
+          </FieldGroup>
+        )}
+        {!isQuote && (isEdit || status === "INVOICED" || status === "PAID") && (
           <FieldGroup>
             <Label htmlFor={`${idp}-ref`}>Invoice # (optional)</Label>
             <Input id={`${idp}-ref`} name="invoiceRef" defaultValue={item?.invoiceRef ?? ""} placeholder="e.g. INV-1042" />
           </FieldGroup>
         )}
       </div>
+
+      {isQuote && (
+        <div className="grid grid-cols-2 gap-3">
+          <FieldGroup>
+            <Label htmlFor={`${idp}-valid`}>Valid until (optional)</Label>
+            <Input
+              id={`${idp}-valid`}
+              name="quoteValidUntil"
+              type="date"
+              defaultValue={formatDateInput(item?.quoteValidUntil)}
+            />
+          </FieldGroup>
+        </div>
+      )}
+      {/* Quote dates are kept as-is once a quote becomes billable work. */}
+      {!isQuote && item?.quoteSentDate && (
+        <input type="hidden" name="quoteSentDate" value={formatDateInput(item.quoteSentDate)} />
+      )}
+      {!isQuote && item?.quoteValidUntil && (
+        <input type="hidden" name="quoteValidUntil" value={formatDateInput(item.quoteValidUntil)} />
+      )}
 
       {/* Dates are kept as-is on edit (the server fills in today when status first reaches Invoiced/Paid). */}
       {item && <input type="hidden" name="invoicedDate" value={formatDateInput(item.invoicedDate)} />}
@@ -254,7 +324,7 @@ export function WorkItemForm({
           disabled={pending}
           className="flex items-center gap-1 rounded-lg bg-navy-900 px-3.5 py-1.5 text-sm font-medium text-cream-50 hover:bg-navy-800 cursor-pointer disabled:opacity-50"
         >
-          <Check size={14} /> {isEdit ? "Save" : "Add work item"}
+          <Check size={14} /> {isEdit ? "Save" : isQuote ? "Add quote" : "Add work item"}
         </button>
         <button
           type="button"

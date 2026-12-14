@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { sql } from "@/lib/db";
 import { supabase, BUSINESS_ASSETS_BUCKET } from "@/lib/storage";
 import { todayInTimezone } from "@/lib/timezone";
-import { READY_TO_INVOICE_NUDGE_DAYS } from "@/lib/types";
+import { QUOTE_FOLLOW_UP_DAYS, READY_TO_INVOICE_NUDGE_DAYS } from "@/lib/types";
 import type { Business, BillingInterval, SubscriptionStatus } from "@/lib/types";
 
 function mapBusiness(row: Record<string, unknown>): Business {
@@ -18,6 +18,7 @@ function mapBusiness(row: Record<string, unknown>): Business {
     invoiceAgingUnderDays: Number(row.invoice_aging_under_days),
     invoiceAgingOverDays: Number(row.invoice_aging_over_days),
     readyToInvoiceNudgeDays: Number(row.ready_to_invoice_nudge_days ?? READY_TO_INVOICE_NUDGE_DAYS),
+    quoteFollowUpDays: Number(row.quote_follow_up_days ?? QUOTE_FOLLOW_UP_DAYS),
     suspendedAt: row.suspended_at as string | null,
     onboardingDismissedAt: row.onboarding_dismissed_at as string | null,
     tier: row.tier as Business["tier"],
@@ -291,6 +292,13 @@ export async function updateInvoiceAgingThresholds(businessId: string, underDays
 export async function updateReadyToInvoiceNudgeDays(businessId: string, days: number): Promise<void> {
   await sql`
     update businesses set ready_to_invoice_nudge_days = ${days}, updated_at = now()
+    where id = ${businessId}
+  `;
+}
+
+export async function updateQuoteFollowUpDays(businessId: string, days: number): Promise<void> {
+  await sql`
+    update businesses set quote_follow_up_days = ${days}, updated_at = now()
     where id = ${businessId}
   `;
 }

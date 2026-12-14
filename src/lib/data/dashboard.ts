@@ -3,8 +3,8 @@ import { ensureRecurringInvoicesForAllActiveClients } from "@/lib/data/clients";
 import { listHotFollowUps, type HotFollowUp } from "@/lib/data/followups";
 import { getLeadPipelineSummary, type LeadPipelineSummary } from "@/lib/data/leads";
 import { getBusinessToday } from "@/lib/data/businesses";
-import { getBillingSummary, listStaleReadyItems, type BillingSummary } from "@/lib/data/billing";
-import { READY_TO_INVOICE_NUDGE_DAYS } from "@/lib/types";
+import { getBillingSummary, listStaleQuotes, listStaleReadyItems, type BillingSummary } from "@/lib/data/billing";
+import { QUOTE_FOLLOW_UP_DAYS, READY_TO_INVOICE_NUDGE_DAYS } from "@/lib/types";
 import type { Client, ClientType, Task, TaskOwner, TaskPriority, TaskStatus, TaskType } from "@/lib/types";
 
 export interface AttentionFlag {
@@ -70,7 +70,9 @@ export async function getDashboardData(
   accessibleClientIds: string[] | null,
   selfAssigneeId: string | null,
   /** Ready-to-invoice reminder threshold, in days (Settings → Invoicing). */
-  readyToInvoiceNudgeDays: number = READY_TO_INVOICE_NUDGE_DAYS
+  readyToInvoiceNudgeDays: number = READY_TO_INVOICE_NUDGE_DAYS,
+  /** Quote follow-up threshold, in days (Settings → Invoicing). */
+  quoteFollowUpDays: number = QUOTE_FOLLOW_UP_DAYS
 ): Promise<DashboardData> {
   const today = await getBusinessToday(businessId);
 
@@ -82,6 +84,7 @@ export async function getDashboardData(
     activeRows,
     billing,
     staleReadyItems,
+    staleQuotes,
     hotFollowUps,
     staleInvoiceRows,
     todoRows,
@@ -98,6 +101,7 @@ export async function getDashboardData(
     `,
     isOwner ? getBillingSummary(businessId) : Promise.resolve(null),
     isOwner ? listStaleReadyItems(businessId, today, readyToInvoiceNudgeDays) : Promise.resolve([]),
+    isOwner ? listStaleQuotes(businessId, today, quoteFollowUpDays) : Promise.resolve([]),
     listHotFollowUps(businessId, today, accessibleClientIds),
     isOwner
       ? sql`
@@ -179,6 +183,33 @@ export async function getDashboardData(
           ? `${entry.name} — ready to invoice for ${entry.maxDays} days`
           : `${entry.name} — ${entry.count} items ready to invoice (up to ${entry.maxDays} days)`,
       href: "/billing",
+    });
+  }
+  // Sent quotes with no answer (or past their valid-until date) — one flag per client.
+  const quotesByClient = new Map<string, { name: string; count: number; maxDays: number; label: string; expired: boolean }>();
+  for (const quote of staleQuotes) {
+    const entry = quotesByClient.get(quote.clientId) ?? {
+      name: quote.clientName,
+      count: 0,
+      maxDays: 0,
+      label: quote.label,
+      expired: false,
+    };
+    entry.count += 1;
+    entry.maxDays = Math.max(entry.maxDays, quote.daysSent);
+    entry.expired = entry.expired || quote.pastValidUntil;
+    quotesByClient.set(quote.clientId, entry);
+  }
+  for (const entry of quotesByClient.values()) {
+    attentionFlags.push({
+      type: "invoice",
+      message:
+        entry.count === 1
+          ? entry.expired
+            ? `${entry.name} — quote "${entry.label}" is past its valid-until date`
+            : `${entry.name} — quote "${entry.label}" sent ${entry.maxDays} days ago, no answer yet`
+          : `${entry.name} — ${entry.count} quotes waiting on an answer (up to ${entry.maxDays} days)`,
+      href: "/billing?view=quotes",
     });
   }
   for (const row of staleInvoiceRows) {

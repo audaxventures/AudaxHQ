@@ -18,6 +18,13 @@ export default async function InvoiceAgingSettingsPage() {
       </Card>
       <Card className="p-6">
         <SettingsPanelHeader
+          title="Quote follow-up reminder"
+          description="How long a sent quote can go without an answer before Verclara flags it for a follow-up."
+        />
+        <ReadyToInvoiceNudgeForm kind="quote" days={settings.quoteFollowUpDays} />
+      </Card>
+      <Card className="p-6">
+        <SettingsPanelHeader
           title="Invoice Aging"
           description="The day-count thresholds that split the Invoice Aging view (Revenue report) into brackets, so urgency can be tuned without a code change."
         />
