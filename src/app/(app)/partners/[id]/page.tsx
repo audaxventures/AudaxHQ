@@ -167,7 +167,7 @@ export default async function PartnerDetailPage({ params }: { params: Promise<{ 
     },
     {
       key: "finance",
-      label: "Finance",
+      label: "Billing",
       icon: <DollarSign size={15} />,
       color: "gold",
       count: partner.commissions.length,
