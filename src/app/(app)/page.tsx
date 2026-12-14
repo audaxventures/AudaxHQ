@@ -105,7 +105,7 @@ export default async function DashboardPage() {
           )}
           <StatCard
             backgroundImage="/todobackground-card.png"
-            label="To-Dos"
+            label="Tasks"
             value={data.openTodoCount}
             caption={
               <span className="text-burnt-600">

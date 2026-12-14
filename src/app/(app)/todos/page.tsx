@@ -160,8 +160,8 @@ export default async function TodosPage({
       <PageHeader
         icon={CheckSquare}
         tone="gold"
-        eyebrow="To-Dos"
-        title="To-Dos"
+        eyebrow="Tasks"
+        title="Tasks"
         description="Everything on your plate  — sorted by what's due soonest"
       />
 

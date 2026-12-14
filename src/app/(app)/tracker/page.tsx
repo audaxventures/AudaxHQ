@@ -155,7 +155,7 @@ export default async function TrackerPage({
       <PageHeader
         icon={Clock}
         tone="navy"
-        eyebrow="Finance & Time"
+        eyebrow="Billing & Hours"
         title="Hour & Cost Tracker"
         description="Log hours and expenses against clients and leads — see profitability on each client's Finance & Time tab"
         action={

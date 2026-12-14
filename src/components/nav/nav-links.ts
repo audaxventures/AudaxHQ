@@ -17,8 +17,8 @@ export const NAV_LINKS = [
   { href: "/follow-ups", label: "Follow-ups", icon: "followUps", group: "Operations" },
   {
     href: "/billing",
-    label: "Finance & Time",
-    tabLabel: "Finance & Time",
+    label: "Billing & Hours",
+    tabLabel: "Billing & Hours",
     icon: "finance",
     group: "Operations",
     // Billing, Revenue report and Hours & costs live under one Finance nav
@@ -26,7 +26,7 @@ export const NAV_LINKS = [
     // active on any sub-page, not just the one its href points to.
     matchPrefixes: ["/billing", "/invoices", "/tracker"],
   },
-  { href: "/todos", label: "To-Dos", icon: "todos", group: "Operations" },
+  { href: "/todos", label: "Tasks", icon: "todos", group: "Operations" },
 ] as const;
 
 export type NavIconKey = (typeof NAV_LINKS)[number]["icon"] | "settings" | "admin";

@@ -117,7 +117,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       <PageHeader
         icon={Receipt}
         tone="burnt"
-        eyebrow="Finance & Time"
+        eyebrow="Billing & Hours"
         title="Billing"
         description="The work you're doing for each client, and what still needs to be invoiced."
         action={

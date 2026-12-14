@@ -11,7 +11,7 @@ const TABS = [
 ] as const;
 
 /**
- * Owner-only switcher between the pages that make up "Finance & Time" in the
+ * Owner-only switcher between the pages that make up "Billing & Hours" in the
  * sidebar — Billing (/billing), Revenue report (/invoices) and Hours & costs (/tracker)
  * stay separate routes (each with its own filters, pagination, and data
  * fetching) rather than one merged page, so only the active tab's page ever
