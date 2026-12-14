@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { IdCard, CalendarClock, NotebookPen, FileText, DollarSign, Target, BarChart3, StickyNote, Handshake } from "lucide-react";
+import { IdCard, CalendarClock, NotebookPen, FileText, DollarSign, Target, BarChart3, StickyNote } from "lucide-react";
+import { Image as ImageIcon } from "lucide-react";
 import { getPartner } from "@/lib/data/partners";
 import { listTasks } from "@/lib/data/todos";
 import { getBusinessToday } from "@/lib/data/businesses";
@@ -7,6 +8,8 @@ import { requireCurrentUser, senderFirstName } from "@/lib/currentUser";
 import { deletePartner, setPartnerColor } from "@/app/(app)/partners/actions";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { AvatarChip } from "@/components/ui/AvatarChip";
+import { CompanyLogoField } from "@/components/ui/CompanyLogoField";
 import { PanelHeading } from "@/components/ui/PanelHeading";
 import { RecordSectionTabs, type SectionTab } from "@/components/ui/RecordSectionTabs";
 import { BackLink } from "@/components/ui/BackLink";
@@ -65,6 +68,16 @@ export default async function PartnerDetailPage({ params }: { params: Promise<{ 
       </div>
 
       <div className="space-y-6">
+        <Card className="p-6">
+          <PanelHeading icon={ImageIcon} tone="slate" title="Company logo" />
+          <CompanyLogoField
+            kind="partner"
+            id={id}
+            name={partner.companyName}
+            color={partner.color}
+            logoUrl={partner.logoUrl}
+          />
+        </Card>
         <Card className="p-6">
           <PanelHeading icon={BarChart3} tone="slate" title="At a glance" />
           <dl className="space-y-3 text-sm">
@@ -190,8 +203,14 @@ export default async function PartnerDetailPage({ params }: { params: Promise<{ 
     <div>
       <BackLink href="/partners" label="Back to partners" />
       <PageHeader
-        icon={Handshake}
-        tone="slate"
+        media={
+          <AvatarChip
+            name={partner.companyName}
+            color={partner.color}
+            logoUrl={partner.logoUrl}
+            className="h-14 w-14 rounded-[16px] text-base"
+          />
+        }
         eyebrow="Partner"
         title={partner.companyName}
         description={partner.contactName ?? undefined}

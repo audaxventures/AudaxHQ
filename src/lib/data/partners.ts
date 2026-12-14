@@ -1,4 +1,5 @@
 import { sql } from "@/lib/db";
+import { companyLogoUrl } from "@/lib/companyLogo";
 import { listFollowUpsForPartner } from "@/lib/data/followups";
 import { listMeetingNotes } from "@/lib/data/meetingnotes";
 import { listDocumentsForPartner } from "@/lib/data/documents";
@@ -13,6 +14,7 @@ function mapPartner(row: Record<string, unknown>): Partner {
     contactPhone: row.contact_phone as string | null,
     commissionTerms: row.commission_terms as string | null,
     status: row.status as PartnerStatus,
+    logoUrl: companyLogoUrl(row.logo_path),
     color: row.color as EntityColor | null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
@@ -53,7 +55,11 @@ export interface PartnerSummary extends Partner {
 }
 
 /** All partners with their referral count, total amount currently owed, and revenue generated, for the list page. Revenue is pre-aggregated in its own CTE rather than joined directly — joining invoices alongside the leads/commissions joins already in this query would fan out and double-count. */
-export async function listPartners(businessId: string, opts: { includeInactive?: boolean } = {}): Promise<PartnerSummary[]> {
+export async function listPartners(
+  businessId: string,
+  opts: { includeInactive?: boolean; search?: string } = {}
+): Promise<PartnerSummary[]> {
+  const search = opts.search?.trim() ? `%${opts.search.trim()}%` : null;
   const rows = await sql`
     with revenue_by_partner as (
       select l.referred_by_partner_id as partner_id, coalesce(sum(i.amount), 0) as revenue
@@ -73,6 +79,7 @@ export async function listPartners(businessId: string, opts: { includeInactive?:
     left join revenue_by_partner rbp on rbp.partner_id = p.id
     where p.business_id = ${businessId}
       and (${opts.includeInactive ?? false} or p.status <> 'INACTIVE')
+      and (${search}::text is null or p.company_name ilike ${search} or p.contact_name ilike ${search})
     group by p.id, rbp.revenue
     order by case p.status when 'ACTIVE' then 0 when 'POTENTIAL' then 1 else 2 end, p.company_name asc
   `;
@@ -149,7 +156,8 @@ export async function listReferredLeads(partnerId: string, businessId: string): 
       sourceId: row.source_id as string | null,
       sourceName: (row.source_name as string | null) ?? null,
       sourceOther: row.source_other as string | null,
-      color: row.color as EntityColor | null,
+      logoUrl: companyLogoUrl(row.logo_path),
+    color: row.color as EntityColor | null,
       createdAt: row.created_at as string,
       updatedAt: row.updated_at as string,
       convertedClientId: row.converted_client_id as string | null,

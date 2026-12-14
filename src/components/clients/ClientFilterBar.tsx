@@ -1,6 +1,6 @@
-import Link from "next/link";
-import { cn } from "@/lib/cn";
-import { ViewToggle } from "@/components/ui/ViewToggle";
+import { Suspense } from "react";
+import { ListSearch } from "@/components/ui/ListSearch";
+import { SegmentedLinks } from "@/components/ui/EntityList";
 
 function buildHref(current: Record<string, string | undefined>, key: string, value: string | undefined) {
   const params = new URLSearchParams();
@@ -12,67 +12,42 @@ function buildHref(current: Record<string, string | undefined>, key: string, val
   return qs ? `/clients?${qs}` : "/clients";
 }
 
-function FilterPill({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      className={cn(
-        "rounded-full px-3 py-1.5 text-sm font-medium transition-colors border",
-        active
-          ? "bg-navy-900 text-cream-50 border-navy-900"
-          : "bg-transparent text-navy-600 border-navy-200 hover:border-navy-400"
-      )}
-    >
-      {children}
-    </Link>
-  );
-}
-
+/** Search, plus status and type as two compact segmented controls. `status` is the effective status ("ACTIVE" by default). */
 export function ClientFilterBar({
   status,
+  statusParam,
   type,
-  view,
+  q,
 }: {
-  status?: string;
+  status: string;
+  /** The raw ?status= value — undefined means the Active default. */
+  statusParam?: string;
   type?: string;
-  view?: string;
+  q?: string;
 }) {
-  const current = { status, type, view };
-  const isGrid = view === "grid";
+  const current = { status: statusParam, type, q };
   return (
-    <div className="flex flex-wrap items-center gap-2 mb-6">
-      <div className="flex flex-wrap gap-2">
-        {/* Active is the default (no status param); "All" is opt-in. */}
-        <FilterPill href={buildHref(current, "status", undefined)} active={status === "ACTIVE"}>
-          Active
-        </FilterPill>
-        <FilterPill href={buildHref(current, "status", "PAUSED")} active={status === "PAUSED"}>
-          Paused
-        </FilterPill>
-        <FilterPill href={buildHref(current, "status", "CHURNED")} active={status === "CHURNED"}>
-          Archived
-        </FilterPill>
-        <FilterPill href={buildHref(current, "status", "ALL")} active={status === "ALL"}>
-          All statuses
-        </FilterPill>
-      </div>
-      <span className="w-px h-5 bg-navy-200 mx-1 hidden sm:block" />
-      <div className="flex flex-wrap gap-2">
-        <FilterPill href={buildHref(current, "type", undefined)} active={!type}>
-          All types
-        </FilterPill>
-        <FilterPill href={buildHref(current, "type", "PROJECT")} active={type === "PROJECT"}>
-          Project
-        </FilterPill>
-        <FilterPill href={buildHref(current, "type", "RECURRING")} active={type === "RECURRING"}>
-          Recurring
-        </FilterPill>
-      </div>
-      <ViewToggle
-        isGrid={isGrid}
-        listHref={buildHref(current, "view", undefined)}
-        gridHref={buildHref(current, "view", "grid")}
-        storageKey="clients-view"
+    <div className="mb-5 flex flex-wrap items-center gap-3">
+      <Suspense>
+        <ListSearch placeholder="Search clients or contacts…" />
+      </Suspense>
+      <SegmentedLinks
+        label="Status"
+        items={[
+          // Active is the default (no status param); "All" is opt-in.
+          { label: "Active", href: buildHref(current, "status", undefined), active: status === "ACTIVE" },
+          { label: "Paused", href: buildHref(current, "status", "PAUSED"), active: status === "PAUSED" },
+          { label: "Archived", href: buildHref(current, "status", "CHURNED"), active: status === "CHURNED" },
+          { label: "All", href: buildHref(current, "status", "ALL"), active: status === "ALL" },
+        ]}
+      />
+      <SegmentedLinks
+        label="Type"
+        items={[
+          { label: "All types", href: buildHref(current, "type", undefined), active: !type },
+          { label: "Project", href: buildHref(current, "type", "PROJECT"), active: type === "PROJECT" },
+          { label: "Recurring", href: buildHref(current, "type", "RECURRING"), active: type === "RECURRING" },
+        ]}
       />
     </div>
   );

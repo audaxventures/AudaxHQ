@@ -9,10 +9,12 @@ export function HotToggle({
   hot,
   onToggle,
   size = 16,
+  className,
 }: {
   hot: boolean;
   onToggle: (hot: boolean) => void | Promise<void>;
   size?: number;
+  className?: string;
 }) {
   const [pending, startTransition] = useTransition();
 
@@ -33,7 +35,8 @@ export function HotToggle({
       title={hot ? "Unmark as hot" : "Mark as hot"}
       className={cn(
         "shrink-0 rounded-full p-1 transition-colors cursor-pointer disabled:cursor-wait",
-        hot ? "text-burnt-500 hover:text-burnt-600" : "text-navy-200 hover:text-burnt-400"
+        hot ? "text-burnt-500 hover:text-burnt-600" : "text-navy-200 hover:text-burnt-400",
+        className
       )}
     >
       <Flame size={size} fill={hot ? "currentColor" : "none"} />

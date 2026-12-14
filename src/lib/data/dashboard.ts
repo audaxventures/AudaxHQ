@@ -1,4 +1,5 @@
 import { sql } from "@/lib/db";
+import { companyLogoUrl } from "@/lib/companyLogo";
 import { ensureRecurringInvoicesForAllActiveClients } from "@/lib/data/clients";
 import { listHotFollowUps, type HotFollowUp } from "@/lib/data/followups";
 import { getLeadPipelineSummary, type LeadPipelineSummary } from "@/lib/data/leads";
@@ -58,6 +59,7 @@ function mapClient(row: Record<string, unknown>): Client {
     workTypeOther: row.work_type_other as string | null,
     startDate: row.start_date as string | null,
     budgetedHours: row.budgeted_hours !== null ? Number(row.budgeted_hours) : null,
+    logoUrl: companyLogoUrl(row.logo_path),
     color: row.color as Client["color"],
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,

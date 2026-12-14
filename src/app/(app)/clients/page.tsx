@@ -2,8 +2,8 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { LinkButton } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ClientFilterBar } from "@/components/clients/ClientFilterBar";
-import { ClientListRow } from "@/components/clients/ClientListRow";
-import { ClientGridCard } from "@/components/clients/ClientGridCard";
+import { CLIENT_LIST_COLUMNS, CLIENT_LIST_COLUMNS_NO_BILLING, ClientListRow } from "@/components/clients/ClientListRow";
+import { EntityList } from "@/components/ui/EntityList";
 import { listClients } from "@/lib/data/clients";
 import { accessibleClientIdsFor } from "@/lib/data/clientAccess";
 import { requireCurrentUser } from "@/lib/currentUser";
@@ -13,12 +13,11 @@ import { Plus, Users } from "lucide-react";
 export default async function ClientsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; type?: string; view?: string }>;
+  searchParams: Promise<{ status?: string; type?: string; q?: string }>;
 }) {
-  const { status: statusParam, type, view } = await searchParams;
+  const { status: statusParam, type, q } = await searchParams;
   // Default to active clients; "ALL" shows every status.
   const status = statusParam ?? "ACTIVE";
-  const isGrid = view === "grid";
 
   const user = await requireCurrentUser();
   const isTeamMember = user.role === "TEAM_MEMBER";
@@ -28,6 +27,7 @@ export default async function ClientsPage({
     status: status === "ALL" ? undefined : (status as ClientStatus),
     type: type as ClientType | undefined,
     accessibleClientIds,
+    search: q,
   });
 
   return (
@@ -44,25 +44,24 @@ export default async function ClientsPage({
           </LinkButton>
         }
       />
-      <ClientFilterBar status={status} type={type} view={view} />
+      <ClientFilterBar status={status} statusParam={statusParam} type={type} q={q} />
       {clients.length === 0 ? (
         <EmptyState
-          title="No clients match these filters"
-          description="Try a different filter, or add your first client."
+          title={q ? `No clients match “${q}”` : "No clients match these filters"}
+          description="Try a different search or filter, or add a new client."
           action={<LinkButton href="/clients/new">Add a client</LinkButton>}
         />
-      ) : isGrid ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {clients.map((client) => (
-            <ClientGridCard key={client.id} client={client} hideBilling={isTeamMember} />
-          ))}
-        </div>
       ) : (
-        <div className="space-y-3">
+        <EntityList
+          columns={isTeamMember ? CLIENT_LIST_COLUMNS_NO_BILLING : CLIENT_LIST_COLUMNS}
+          labels={isTeamMember ? [{ text: "Client" }, { text: "Engagement" }] : [{ text: "Client" }, { text: "Engagement" }, { text: "Billing", right: true }]}
+          count={clients.length}
+          noun={["client", "clients"]}
+        >
           {clients.map((client) => (
             <ClientListRow key={client.id} client={client} hideBilling={isTeamMember} />
           ))}
-        </div>
+        </EntityList>
       )}
     </div>
   );

@@ -6,8 +6,8 @@ import {
   FileText,
   StickyNote,
   DollarSign,
-  Users,
 } from "lucide-react";
+import { Image as ImageIcon } from "lucide-react";
 import { getClient, listClients } from "@/lib/data/clients";
 import { listLeads } from "@/lib/data/leads";
 import { listCostEntries, listUnbilledTimeEntries } from "@/lib/data/costEntries";
@@ -19,6 +19,8 @@ import { mentionOptions } from "@/lib/mentions";
 import { activateClient, archiveClient, setClientColor } from "@/app/(app)/clients/actions";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { AvatarChip } from "@/components/ui/AvatarChip";
+import { CompanyLogoField } from "@/components/ui/CompanyLogoField";
 import { PanelHeading } from "@/components/ui/PanelHeading";
 import { RecordSectionTabs, type SectionTab } from "@/components/ui/RecordSectionTabs";
 import { BackLink } from "@/components/ui/BackLink";
@@ -132,6 +134,16 @@ export default async function ClientDetailPage({
       </div>
 
       <div className="space-y-6">
+        <Card className="p-6">
+          <PanelHeading icon={ImageIcon} tone="slate" title="Company logo" />
+          <CompanyLogoField
+            kind="client"
+            id={id}
+            name={client.companyName}
+            color={client.color}
+            logoUrl={client.logoUrl}
+          />
+        </Card>
         {isOwner && (
           <Card className="p-6">
             <PanelHeading icon={DollarSign} tone="sage" title="Billing" />
@@ -322,8 +334,14 @@ export default async function ClientDetailPage({
     <div>
       <BackLink href="/clients" label="Back to clients" />
       <PageHeader
-        icon={Users}
-        tone="slate"
+        media={
+          <AvatarChip
+            name={client.companyName}
+            color={client.color}
+            logoUrl={client.logoUrl}
+            className="h-14 w-14 rounded-[16px] text-base"
+          />
+        }
         eyebrow="Client"
         title={client.companyName}
         description={client.contactName ?? undefined}

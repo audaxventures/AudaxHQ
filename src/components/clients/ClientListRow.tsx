@@ -1,60 +1,48 @@
-import Link from "next/link";
-import { ChevronRight } from "lucide-react";
-import { Badge, ClientStatusBadge } from "@/components/ui/Badge";
+import { AvatarChip } from "@/components/ui/AvatarChip";
+import { ClientStatusBadge } from "@/components/ui/Badge";
+import { EntityListRow, EntityNameCell } from "@/components/ui/EntityList";
 import { formatCurrency } from "@/lib/format";
-import { entityColorClass } from "@/lib/avatar";
-import { cn } from "@/lib/cn";
 import type { Client } from "@/lib/types";
 
+export const CLIENT_LIST_COLUMNS = "sm:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.2fr)_16px]";
+export const CLIENT_LIST_COLUMNS_NO_BILLING = "sm:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_16px]";
+
+/**
+ * One client on the Clients list: who they are, how they're engaged, and —
+ * for the owner — the one billing signal worth acting on (work ready to
+ * invoice). Status only shows when it isn't Active.
+ */
 export function ClientListRow({
   client,
   hideBilling = false,
 }: {
-  client: Client & { unpaidInvoiceCount: number; invoiceCount: number };
+  client: Client & { readyToInvoiceTotal: number };
   hideBilling?: boolean;
 }) {
+  const recurring = client.type === "RECURRING";
   return (
-    <Link
-      href={`/clients/${client.id}`}
-      className="group relative flex flex-col gap-3 overflow-hidden rounded-2xl bg-white py-4 pl-6 pr-5 shadow-[0_1px_2px_rgba(16,29,51,0.04),0_8px_24px_-16px_rgba(16,29,51,0.15)] transition-colors hover:bg-cream-100/60 sm:flex-row sm:items-center sm:gap-4"
-    >
-      <span
-        className={cn("absolute inset-y-0 left-0 w-1.5", entityColorClass(client.color, client.companyName))}
+    <EntityListRow href={`/clients/${client.id}`} columns={hideBilling ? CLIENT_LIST_COLUMNS_NO_BILLING : CLIENT_LIST_COLUMNS}>
+      <EntityNameCell
+        chip={<AvatarChip name={client.companyName} color={client.color} logoUrl={client.logoUrl} className="h-9 w-9" />}
+        name={client.companyName}
+        contact={client.contactName}
+        after={client.status !== "ACTIVE" ? <ClientStatusBadge status={client.status} /> : undefined}
       />
-      <div className="flex items-center gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="font-heading text-base font-medium text-navy-900 truncate">
-            {client.companyName}
-          </p>
-          {client.contactName && (
-            <p className="text-sm text-navy-400 truncate">{client.contactName}</p>
-          )}
-        </div>
-        <ChevronRight size={18} className="shrink-0 text-navy-300 group-hover:text-navy-500 transition-colors sm:hidden" />
-      </div>
-      <div className="flex items-center justify-between gap-3 sm:ml-auto sm:justify-end sm:gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <ClientStatusBadge status={client.status} />
-          <Badge tone="navy">{client.type === "PROJECT" ? "Project" : "Recurring"}</Badge>
-          {!hideBilling && client.invoiceCount > 0 && (
-            <Badge tone={client.unpaidInvoiceCount > 0 ? "gold" : "sage"}>
-              {client.unpaidInvoiceCount > 0
-                ? `${client.unpaidInvoiceCount} unpaid invoice${client.unpaidInvoiceCount === 1 ? "" : "s"}`
-                : "All caught up"}
-            </Badge>
-          )}
-        </div>
-        {!hideBilling && (
-          <div className="text-right shrink-0">
-            <p className="font-heading text-base text-navy-900">{formatCurrency(client.rate)}</p>
-            <p className="text-xs text-navy-400">{client.type === "RECURRING" ? "/ month" : "total"}</p>
-          </div>
+      <p className="pl-12 text-xs text-navy-600 sm:pl-0 sm:text-sm">
+        {recurring ? "Recurring" : "Project"}
+        {recurring && !hideBilling && Number(client.rate) > 0 && (
+          <span className="text-navy-400"> · {formatCurrency(client.rate)}/mo</span>
         )}
-      </div>
-      <ChevronRight
-        size={18}
-        className="hidden shrink-0 text-navy-300 group-hover:text-navy-500 transition-colors sm:block"
-      />
-    </Link>
+      </p>
+      {!hideBilling && (
+        <div className="sm:text-right">
+          {client.readyToInvoiceTotal > 0 && (
+            <span className="inline-flex rounded-full bg-burnt-100 px-2.5 py-0.5 text-xs font-semibold text-burnt-700 tabular-nums">
+              {formatCurrency(client.readyToInvoiceTotal)} ready to invoice
+            </span>
+          )}
+        </div>
+      )}
+    </EntityListRow>
   );
 }

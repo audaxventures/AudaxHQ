@@ -281,6 +281,8 @@ export interface Client {
   workTypeOther: string | null;
   startDate: string | null;
   budgetedHours: number | null;
+  /** Public URL of the uploaded company logo (migration 059), or null to show the coloured initials. */
+  logoUrl: string | null;
   color: EntityColor | null;
   createdAt: string;
   updatedAt: string;
@@ -311,6 +313,8 @@ export interface Lead {
   sourceName: string | null;
   /** Free text, used only when the selected source is the "Other" fallback row. */
   sourceOther: string | null;
+  /** Public URL of the uploaded company logo (migration 059), or null to show the coloured initials. */
+  logoUrl: string | null;
   color: EntityColor | null;
   createdAt: string;
   updatedAt: string;
@@ -351,6 +355,8 @@ export interface Partner {
   /** Free text — commission/fee arrangements vary too much per partner to model as structured rules. */
   commissionTerms: string | null;
   status: PartnerStatus;
+  /** Public URL of the uploaded company logo (migration 059), or null to show the coloured initials. */
+  logoUrl: string | null;
   color: EntityColor | null;
   createdAt: string;
   updatedAt: string;

@@ -1,13 +1,21 @@
-import Link from "next/link";
-import { ChevronRight, CalendarClock } from "lucide-react";
-import { Badge, LeadStatusBadge } from "@/components/ui/Badge";
+import { CalendarClock } from "lucide-react";
+import { AvatarChip } from "@/components/ui/AvatarChip";
+import { LeadStatusBadge } from "@/components/ui/Badge";
+import { EntityListRow, EntityNameCell } from "@/components/ui/EntityList";
 import { HotToggle } from "@/components/ui/HotToggle";
 import { formatCurrency, formatDate, isOverdue } from "@/lib/format";
-import { entityColorClass, entityColorChipClass } from "@/lib/avatar";
 import { cn } from "@/lib/cn";
 import { setLeadHot } from "@/app/(app)/leads/actions";
 import type { Lead } from "@/lib/types";
 
+export const LEAD_LIST_COLUMNS =
+  "sm:grid-cols-[minmax(0,2.2fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.6fr)_minmax(0,0.9fr)_16px]";
+
+/**
+ * One lead on the Leads list. Only what's set is shown: the next follow-up
+ * (red when overdue), the owner's initials, the estimate. The hot flame
+ * shows when the lead is hot, and appears on hover to mark one.
+ */
 export function LeadListRow({
   lead,
   today,
@@ -18,50 +26,46 @@ export function LeadListRow({
   const overdue = isOverdue(lead.nextFollowUpDate, today) && lead.status !== "WON" && lead.status !== "LOST";
 
   return (
-    <Link
-      href={`/leads/${lead.id}`}
-      className="group relative flex flex-col gap-3 overflow-hidden rounded-2xl bg-white py-4 pl-6 pr-5 shadow-[0_1px_2px_rgba(16,29,51,0.04),0_8px_24px_-16px_rgba(16,29,51,0.15)] transition-colors hover:bg-cream-100/60 sm:flex-row sm:items-center sm:gap-4"
-    >
-      <span
-        className={cn("absolute inset-y-0 left-0 w-1.5", entityColorClass(lead.color, lead.companyName))}
+    <EntityListRow href={`/leads/${lead.id}`} columns={LEAD_LIST_COLUMNS}>
+      <EntityNameCell
+        chip={<AvatarChip name={lead.companyName} color={lead.color} logoUrl={lead.logoUrl} className="h-9 w-9" />}
+        name={lead.companyName}
+        contact={lead.contactName}
+        after={
+          <HotToggle
+            hot={lead.hot}
+            onToggle={setLeadHot.bind(null, lead.id)}
+            size={14}
+            className={cn("-my-1", !lead.hot && "sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100")}
+          />
+        }
       />
-      <div className="flex items-center gap-4">
-        <HotToggle hot={lead.hot} onToggle={setLeadHot.bind(null, lead.id)} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <p className="font-heading text-base font-medium text-navy-900 truncate">{lead.companyName}</p>
-            {lead.contactName && <span className="text-sm text-navy-400 truncate">{lead.contactName}</span>}
-          </div>
-          <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-            <LeadStatusBadge status={lead.status} />
-            <Badge className={entityColorChipClass(lead.leadOwnerColor, lead.leadOwnerName ?? "unassigned")}>
-              {lead.leadOwnerName ?? "Unassigned"}
-            </Badge>
-            {lead.nextFollowUpDate ? (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 text-xs font-medium",
-                  overdue ? "text-brick-600" : "text-navy-500"
-                )}
-              >
-                <CalendarClock size={13} />
-                {overdue ? "Overdue: " : "Follow up "}
-                {formatDate(lead.nextFollowUpDate)}
-              </span>
-            ) : (
-              <span className="text-xs font-medium text-navy-300">No follow-up set</span>
-            )}
-          </div>
-        </div>
-        <ChevronRight size={18} className="shrink-0 text-navy-300 group-hover:text-navy-500 transition-colors sm:hidden" />
+      <div className="pl-12 sm:pl-0">
+        <LeadStatusBadge status={lead.status} />
       </div>
-      {lead.estimatedValue && (
-        <div className="text-right shrink-0 sm:ml-auto">
-          <p className="font-heading text-base text-navy-900">{formatCurrency(lead.estimatedValue)}</p>
-          <p className="text-xs text-navy-400">est. value</p>
-        </div>
-      )}
-      <ChevronRight size={18} className="hidden shrink-0 text-navy-300 group-hover:text-navy-500 transition-colors sm:block" />
-    </Link>
+      <div className="text-xs sm:text-sm">
+        {lead.nextFollowUpDate && (
+          <span className={cn("inline-flex items-center gap-1", overdue ? "font-semibold text-brick-600" : "text-navy-600")}>
+            <CalendarClock size={13} />
+            {overdue ? "Overdue · " : ""}
+            {formatDate(lead.nextFollowUpDate)}
+          </span>
+        )}
+      </div>
+      <div>
+        {lead.leadOwnerName && (
+          <span title={`Owner: ${lead.leadOwnerName}`} className="inline-flex">
+            <AvatarChip
+              name={lead.leadOwnerName}
+              color={lead.leadOwnerColor}
+              className="h-6 w-6 rounded-full text-[10px]"
+            />
+          </span>
+        )}
+      </div>
+      <p className="text-sm font-semibold tabular-nums text-navy-900 sm:text-right">
+        {lead.estimatedValue ? formatCurrency(lead.estimatedValue) : ""}
+      </p>
+    </EntityListRow>
   );
 }

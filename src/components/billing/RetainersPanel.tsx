@@ -16,7 +16,7 @@ function RetainerRow({ item, showMonth }: { item: WorkItem; showMonth?: boolean 
   return (
     <li className="flex items-center gap-3 py-2">
       <Link href={`/clients/${item.clientId}`} className="flex min-w-0 flex-1 items-center gap-3 group/client">
-        <AvatarChip name={item.clientName} color={item.clientColor} className="h-7 w-7 rounded-[8px] text-[10px]" />
+        <AvatarChip name={item.clientName} color={item.clientColor} logoUrl={item.clientLogoUrl} className="h-7 w-7 rounded-[8px] text-[10px]" />
         <span className="min-w-0 truncate text-sm font-medium text-navy-900 group-hover/client:text-burnt-600">
           {item.clientName}
           {showMonth && <span className="font-normal text-navy-500"> · {item.label}</span>}
