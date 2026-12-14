@@ -73,3 +73,17 @@ export async function deleteClientFiles(businessId: string, clientId: string): P
     await supabase.storage.from(DOCUMENTS_BUCKET).remove(paths);
   }
 }
+
+/**
+ * Removes every document a single lead or partner has had uploaded. Both
+ * live in LEAD_DOCUMENTS_BUCKET under `${businessId}/${ownerId}/...` (see
+ * bucketFor in lib/actions/documents.ts). Used when permanently deleting
+ * one; lead → client conversion doesn't copy documents, so nothing else
+ * points at these files.
+ */
+export async function deleteLeadOrPartnerFiles(businessId: string, ownerId: string): Promise<void> {
+  const paths = await listAllFilePaths(LEAD_DOCUMENTS_BUCKET, `${businessId}/${ownerId}`);
+  if (paths.length > 0) {
+    await supabase.storage.from(LEAD_DOCUMENTS_BUCKET).remove(paths);
+  }
+}

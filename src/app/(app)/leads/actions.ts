@@ -10,6 +10,8 @@ import { getBusinessToday } from "@/lib/data/businesses";
 import { requireCurrentUser, requireLeadAccess } from "@/lib/currentUser";
 import { resolveAssignedTeamMemberId, selfId, actorDisplayName } from "@/lib/assign";
 import { extractMentionIds } from "@/lib/mentions";
+import { deleteLeadOrPartnerFiles } from "@/lib/storage";
+import { deleteCompanyLogoFileIfUnused } from "@/lib/data/companyLogos";
 import type { CurrentUser, EntityColor } from "@/lib/types";
 
 const leadSchema = z.object({
@@ -118,7 +120,15 @@ export async function setLeadArchived(id: string, archived: boolean) {
 
 export async function deleteLead(id: string) {
   const user = await requireLeadAccess(id);
-  await leads.deleteLead(id, user.businessId);
+  const { logoPath } = await leads.deleteLead(id, user.businessId);
+  // Storage cleanup is best-effort: a missing or unreachable file never
+  // blocks the record itself from being deleted.
+  try {
+    await deleteLeadOrPartnerFiles(user.businessId, id);
+    await deleteCompanyLogoFileIfUnused(user.businessId, logoPath);
+  } catch (err) {
+    console.error(`Failed to clean up storage for deleted lead ${id}`, err);
+  }
   // No revalidatePath here: in a Server Action it re-renders the *current*
   // route in the same response, which is the record just deleted — its page
   // calls notFound() and the action rejects with a generic Server Components

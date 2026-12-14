@@ -5,7 +5,7 @@ import { getPartner } from "@/lib/data/partners";
 import { listTasks } from "@/lib/data/todos";
 import { getBusinessToday } from "@/lib/data/businesses";
 import { requireCurrentUser, senderFirstName } from "@/lib/currentUser";
-import { deletePartner, setPartnerColor } from "@/app/(app)/partners/actions";
+import { setPartnerColor } from "@/app/(app)/partners/actions";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { AvatarChip } from "@/components/ui/AvatarChip";
@@ -15,6 +15,7 @@ import { RecordSectionTabs, type SectionTab } from "@/components/ui/RecordSectio
 import { BackLink } from "@/components/ui/BackLink";
 import { EntityColorPicker } from "@/components/ui/EntityColorPicker";
 import { PartnerForm } from "@/components/partners/PartnerForm";
+import { DeletePartnerButton } from "@/components/partners/DeletePartnerButton";
 import { PartnerStatusSelect } from "@/components/partners/PartnerStatusSelect";
 import { ReferredLeadsList } from "@/components/partners/ReferredLeadsList";
 import { CommissionsSection } from "@/components/partners/CommissionsSection";
@@ -47,7 +48,6 @@ export default async function PartnerDetailPage({ params }: { params: Promise<{ 
   const assignOptions = buildAssignOptions(user, teamMembers);
   const currentAssigneeId = selfId(user);
   const owner = { type: "PARTNER" as const, partnerId: id };
-  const boundDeletePartner = deletePartner.bind(null, id);
   // Partners have no per-team-member access list to check against (like
   // leads, unlike clients) — every active, login-enabled team member is
   // eligible to be @mentioned.
@@ -221,11 +221,7 @@ export default async function PartnerDetailPage({ params }: { params: Promise<{ 
           </div>
         }
         action={
-          <form action={boundDeletePartner}>
-            <Button variant="danger" size="sm" type="submit">
-              Delete
-            </Button>
-          </form>
+          <DeletePartnerButton partnerId={id} companyName={partner.companyName} />
         }
       />
 
