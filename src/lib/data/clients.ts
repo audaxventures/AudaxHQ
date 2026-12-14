@@ -72,6 +72,8 @@ export function mapInvoice(row: Record<string, unknown>): Invoice {
     description: row.description as string | null,
     invoiceRef: (row.invoice_ref as string | null) ?? null,
     status: row.status as InvoiceStatus,
+    statusChangedAt: (row.status_changed_at as string | null) ?? null,
+    timeEntryCount: Number(row.time_entry_count ?? 0),
     invoicedDate: row.invoiced_date as string | null,
     paidDate: row.paid_date as string | null,
     periodMonth: row.period_month as number | null,
@@ -158,7 +160,8 @@ export async function getClient(id: string, businessId: string): Promise<ClientW
       `,
       sql`select * from client_links where client_id = ${id} and business_id = ${businessId} order by created_at asc`,
       sql`
-        select i.*, wt.name as work_type_name
+        select i.*, wt.name as work_type_name,
+          (select count(*) from time_entries t where t.invoice_id = i.id)::int as time_entry_count
         from invoices i
         left join work_types wt on wt.id = i.work_type_id
         where i.client_id = ${id} and i.business_id = ${businessId}
@@ -340,11 +343,11 @@ export interface InvoiceInput {
 
 export async function addInvoice(clientId: string, businessId: string, input: InvoiceInput): Promise<{ id: string }> {
   const rows = await sql`
-    insert into invoices (client_id, business_id, label, amount, invoice_type, hours, hourly_rate, estimated_hours, description, invoice_ref, status, invoiced_date, paid_date, work_type_id, work_type_other)
+    insert into invoices (client_id, business_id, label, amount, invoice_type, hours, hourly_rate, estimated_hours, description, invoice_ref, status, status_changed_at, invoiced_date, paid_date, work_type_id, work_type_other)
     values (
       ${clientId}, ${businessId}, ${input.label}, ${input.amount},
       ${input.invoiceType}, ${input.hours}, ${input.hourlyRate}, ${input.estimatedHours}, ${input.description},
-      ${input.invoiceRef}, ${input.status}, ${input.invoicedDate}, ${input.paidDate}, ${input.workTypeId ?? null}, ${input.workTypeOther ?? null}
+      ${input.invoiceRef}, ${input.status}, now(), ${input.invoicedDate}, ${input.paidDate}, ${input.workTypeId ?? null}, ${input.workTypeOther ?? null}
     )
     returning id
   `;
@@ -369,11 +372,21 @@ export async function updateInvoice(id: string, businessId: string, input: Invoi
       estimated_hours = ${input.estimatedHours},
       description = ${input.description},
       invoice_ref = ${input.invoiceRef},
+      status_changed_at = case when status::text = ${input.status} then status_changed_at else now() end,
       status = ${input.status},
       invoiced_date = ${input.invoicedDate},
       paid_date = ${input.paidDate}
     where id = ${id} and business_id = ${businessId}
   `;
+}
+
+export async function getInvoice(id: string, businessId: string): Promise<Invoice | null> {
+  const rows = await sql`
+    select i.*, (select count(*) from time_entries t where t.invoice_id = i.id)::int as time_entry_count
+    from invoices i
+    where i.id = ${id} and i.business_id = ${businessId}
+  `;
+  return rows[0] ? mapInvoice(rows[0] as Record<string, unknown>) : null;
 }
 
 export async function deleteInvoice(id: string, businessId: string): Promise<void> {
@@ -408,6 +421,7 @@ export async function markInvoicePaid(id: string, businessId: string, today: str
 export async function setInvoiceStatus(id: string, businessId: string, status: InvoiceStatus, today: string): Promise<void> {
   await sql`
     update invoices set
+      status_changed_at = case when status::text = ${status} then status_changed_at else now() end,
       status = ${status},
       invoiced_date = case
         when ${status} in ('INVOICED', 'PAID') then coalesce(invoiced_date, ${today}::date)

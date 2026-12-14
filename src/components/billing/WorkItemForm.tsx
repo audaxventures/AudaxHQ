@@ -70,6 +70,7 @@ export function WorkItemForm({
   const [rate, setRate] = useState<string>(String(item?.hourlyRate ?? (fallbackRate || "")));
   const [status, setStatus] = useState(item?.status ?? "NOT_INVOICED");
   const hourlyTotal = (Number(hours) || 0) * (Number(rate) || 0);
+  const hoursFromLog = (item?.timeEntryCount ?? 0) > 0;
   const idp = item ? `wi-${item.id}` : "wi-new";
 
   function onClientChange(id: string) {
@@ -150,7 +151,11 @@ export function WorkItemForm({
                 value={hours}
                 onChange={(e) => setHours(e.target.value)}
                 placeholder="0"
+                // Once time is logged against the item, its hours come from that log.
+                readOnly={hoursFromLog}
+                className={hoursFromLog ? "bg-navy-100/40 text-navy-500" : undefined}
               />
+              {hoursFromLog && <p className="mt-1 text-[11px] text-navy-400">From the time log</p>}
             </FieldGroup>
             <FieldGroup>
               <Label htmlFor={`${idp}-rate`}>Rate ($/hr)</Label>
@@ -197,7 +202,7 @@ export function WorkItemForm({
       {invoiceType === "HOURLY" && (
         <p className="text-xs text-navy-500">
           To bill: <span className="font-semibold text-navy-900">{formatCurrency(hourlyTotal)}</span>
-          {!hours && " — fill in billable hours as the work happens."}
+          {!hours && " — fill in billable hours, or use Log time on the item as the work happens."}
         </p>
       )}
 

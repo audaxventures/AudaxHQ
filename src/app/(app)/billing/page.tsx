@@ -7,7 +7,8 @@ import { AvatarChip } from "@/components/ui/AvatarChip";
 import { FinanceTabs } from "@/components/finance/FinanceTabs";
 import { AddWorkItemButton } from "@/components/billing/AddWorkItemButton";
 import { WorkItemRow } from "@/components/billing/WorkItemRow";
-import { getBillingSummary, listWorkItems, type WorkItem } from "@/lib/data/billing";
+import { getBillingSummary, listTimeEntriesForWorkItems, listWorkItems, type WorkItem } from "@/lib/data/billing";
+import { getBusinessToday } from "@/lib/data/businesses";
 import { listClients } from "@/lib/data/clients";
 import { requireOwner } from "@/lib/currentUser";
 import { formatCurrency } from "@/lib/format";
@@ -68,11 +69,16 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const user = await requireOwner();
   const view: View = rawView === "progress" || rawView === "invoiced" ? rawView : "ready";
 
-  const [items, summary, clients] = await Promise.all([
+  const [items, summary, clients, today] = await Promise.all([
     listWorkItems(user.businessId, VIEWS[view].statuses, { limit: view === "invoiced" ? 100 : undefined }),
     getBillingSummary(user.businessId),
     listClients(user.businessId),
+    getBusinessToday(user.businessId),
   ]);
+  const timeEntries = await listTimeEntriesForWorkItems(
+    user.businessId,
+    items.filter((i) => i.timeEntryCount > 0).map((i) => i.id)
+  );
 
   const groups = groupByClient(items);
   const clientOptions = clients
@@ -180,6 +186,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                       clientId={group.clientId}
                       item={item}
                       defaultHourlyRate={group.clientHourlyRate}
+                      timeEntries={timeEntries.filter((e) => e.workItemId === item.id)}
+                      today={today}
                     />
                   ))}
                 </div>

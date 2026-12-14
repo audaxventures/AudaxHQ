@@ -785,6 +785,8 @@ export async function sendDailyBriefEmail(params: {
   overdue: DailyBriefEmailItem[];
   dueToday: DailyBriefEmailItem[];
   upcoming: DailyBriefEmailItem[];
+  /** Owner only: work marked Ready to invoice — the billing reminder. */
+  toInvoice?: DailyBriefEmailItem[];
   recentActivity: string[];
   recentActivityCount: number;
 }): Promise<void> {
@@ -793,7 +795,8 @@ export async function sendDailyBriefEmail(params: {
   const dashboardUrl = appPath("/");
   const preferencesUrl = appPath("/settings/notifications");
   const supportEmail = "info@verclara.io";
-  const hasUrgent = params.overdue.length > 0 || params.dueToday.length > 0;
+  const toInvoice = params.toInvoice ?? [];
+  const hasUrgent = params.overdue.length > 0 || params.dueToday.length > 0 || toInvoice.length > 0;
 
   const subjectDate = new Date(`${params.today}T00:00:00Z`).toLocaleDateString("en-US", {
     month: "short",
@@ -853,6 +856,7 @@ export async function sendDailyBriefEmail(params: {
   const overdueHtml = itemsSection("Overdue", "!", { bg: "#f2dbd6", fg: "#a23f30" }, params.overdue, false);
   const dueTodayHtml = itemsSection("Due today", "&#8226;", { bg: "#f2e4c6", fg: "#a87423" }, params.dueToday, false);
   const upcomingHtml = itemsSection("Upcoming", "&raquo;", { bg: "#dceaf2", fg: "#2f6f9e" }, params.upcoming, true);
+  const toInvoiceHtml = itemsSection("Ready to invoice", "$", { bg: "#f6dfcd", fg: "#be5a1e" }, toInvoice, false);
 
   const shownActivity = params.recentActivity.slice(0, 3);
   const moreActivity = params.recentActivityCount - shownActivity.length;
@@ -899,6 +903,7 @@ export async function sendDailyBriefEmail(params: {
             ${nudgeHtml}
             ${overdueHtml}
             ${dueTodayHtml}
+            ${toInvoiceHtml}
             ${upcomingHtml}
             ${activityHtml}
 

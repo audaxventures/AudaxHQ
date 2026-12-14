@@ -6,6 +6,7 @@ import { z } from "zod";
 import * as clients from "@/lib/data/clients";
 import * as clientAccess from "@/lib/data/clientAccess";
 import * as costEntries from "@/lib/data/costEntries";
+import * as billing from "@/lib/data/billing";
 import * as notifications from "@/lib/data/notifications";
 import * as teamMembers from "@/lib/data/teamMembers";
 import { getBusinessToday } from "@/lib/data/businesses";
@@ -317,6 +318,49 @@ export async function setWorkItemStatus(clientId: string, invoiceId: string, sta
   const today = await getBusinessToday(user.businessId);
   await clients.setInvoiceStatus(invoiceId, user.businessId, parsed, today);
   revalidateBilling(clientId);
+}
+
+/**
+ * Logs time straight onto an hourly work item from the Billing views. The
+ * item's billable hours then come from its time log (see
+ * billing.logTimeOnWorkItem / syncWorkItemHours). Only for unbilled hourly
+ * items — once invoiced, an item's hours are history.
+ */
+export async function logTimeOnWorkItem(clientId: string, itemId: string, formData: FormData) {
+  const user = await requireOwnerClientAccess(clientId);
+  const item = await clients.getInvoice(itemId, user.businessId);
+  if (!item || item.clientId !== clientId) throw new Error("That work item no longer exists.");
+  if (item.invoiceType !== "HOURLY") throw new Error("Time can only be logged on hourly work items.");
+  if (item.status === "INVOICED" || item.status === "PAID") {
+    throw new Error("This work item has already been invoiced — add a new work item for more time.");
+  }
+  const parsed = z
+    .object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date."),
+      hours: z.coerce.number().gt(0, "Enter how many hours.").max(24, "That's more than a day — split it across dates."),
+      description: z.string().trim().optional(),
+    })
+    .parse({
+      date: formData.get("date"),
+      hours: formData.get("hours"),
+      description: formData.get("description") || undefined,
+    });
+  await billing.logTimeOnWorkItem(user.businessId, item, {
+    date: parsed.date,
+    hours: parsed.hours,
+    description: parsed.description || null,
+  });
+  revalidateBilling(clientId);
+  revalidatePath("/tracker");
+}
+
+/** Removes one time entry from a work item's time log, then re-syncs the item's hours. */
+export async function deleteWorkItemTimeEntry(clientId: string, entryId: string) {
+  const user = await requireOwnerClientAccess(clientId);
+  const linkedItemId = await costEntries.deleteTimeEntry(entryId, user.businessId);
+  await billing.syncWorkItemHours(user.businessId, [linkedItemId]);
+  revalidateBilling(clientId);
+  revalidatePath("/tracker");
 }
 
 function revalidateBilling(clientId: string) {

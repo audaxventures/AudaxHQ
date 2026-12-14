@@ -1,12 +1,21 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Clock, ChevronRight, Pencil, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { formatCurrency, formatDate } from "@/lib/format";
+import { Input, Label } from "@/components/ui/Field";
 import { cn } from "@/lib/cn";
-import { INVOICE_STATUS_LABELS, INVOICE_STATUS_ORDER, type Invoice, type InvoiceStatus } from "@/lib/types";
-import { deleteInvoice, setWorkItemStatus } from "@/app/(app)/clients/actions";
+import {
+  INVOICE_STATUS_LABELS,
+  INVOICE_STATUS_ORDER,
+  READY_TO_INVOICE_NUDGE_DAYS,
+  daysSince,
+  type Invoice,
+  type InvoiceStatus,
+} from "@/lib/types";
+import type { WorkItemTimeEntry } from "@/lib/data/billing";
+import { deleteInvoice, deleteWorkItemTimeEntry, logTimeOnWorkItem, setWorkItemStatus } from "@/app/(app)/clients/actions";
 import { WorkItemForm } from "@/components/billing/WorkItemForm";
 
 const STATUS_PILL_CLASSES: Record<InvoiceStatus, string> = {
@@ -60,16 +69,114 @@ function hoursSummary(item: Invoice): { text: string; over: boolean } | null {
   return est === null ? null : { text: `est. ${est}h`, over: false };
 }
 
+function LogTimeForm({ clientId, item, today, onDone }: { clientId: string; item: Invoice; today: string; onDone: () => void }) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const idp = `log-${item.id}`;
+  return (
+    <form
+      action={(formData) => {
+        setError(null);
+        startTransition(async () => {
+          try {
+            await logTimeOnWorkItem(clientId, item.id, formData);
+            onDone();
+          } catch (e) {
+            setError(e instanceof Error ? e.message : "Couldn't log that time.");
+          }
+        });
+      }}
+      className="mt-3 rounded-lg border border-dashed border-navy-200 bg-cream-100/40 p-3"
+    >
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[auto_6rem_1fr]">
+        <div>
+          <Label htmlFor={`${idp}-date`}>Date</Label>
+          <Input id={`${idp}-date`} name="date" type="date" defaultValue={today} required />
+        </div>
+        <div>
+          <Label htmlFor={`${idp}-hours`}>Hours</Label>
+          <Input id={`${idp}-hours`} name="hours" type="number" step="0.25" min="0.25" max="24" placeholder="0" required autoFocus />
+        </div>
+        <div className="col-span-2 sm:col-span-1">
+          <Label htmlFor={`${idp}-note`}>Note (optional)</Label>
+          <Input id={`${idp}-note`} name="description" placeholder="What you worked on" />
+        </div>
+      </div>
+      {item.timeEntryCount === 0 && Number(item.hours) > 0 && (
+        <p className="mt-2 text-xs text-navy-500">
+          The {Number(item.hours)}h already on this item will be kept as an opening entry — from now on, billable hours come from the time log.
+        </p>
+      )}
+      {error && <p className="mt-2 text-sm text-brick-600">{error}</p>}
+      <div className="mt-3 flex gap-2">
+        <button
+          type="submit"
+          disabled={pending}
+          className="rounded-lg bg-navy-900 px-3 py-1.5 text-sm font-medium text-cream-50 hover:bg-navy-800 cursor-pointer disabled:opacity-50"
+        >
+          Log time
+        </button>
+        <button
+          type="button"
+          onClick={onDone}
+          className="rounded-lg border border-navy-200 px-3 py-1.5 text-sm font-medium text-navy-600 hover:bg-navy-100 cursor-pointer"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function TimeLogList({ clientId, entries, canEdit }: { clientId: string; entries: WorkItemTimeEntry[]; canEdit: boolean }) {
+  const [, startTransition] = useTransition();
+  return (
+    <ul className="mt-3 divide-y divide-navy-100 rounded-lg border border-navy-100 text-xs">
+      {entries.map((e) => (
+        <li key={e.id} className="flex items-center gap-3 px-3 py-2">
+          <span className="w-24 shrink-0 text-navy-500">{formatDate(e.date)}</span>
+          <span className="w-12 shrink-0 font-semibold text-navy-900 tabular-nums">{e.hours}h</span>
+          <span className="min-w-0 flex-1 truncate text-navy-500">
+            {e.description || <span className="text-navy-300">No note</span>}
+            {e.teamMemberName && <span className="text-navy-400"> · {e.teamMemberName}</span>}
+          </span>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!window.confirm(`Remove ${e.hours}h on ${formatDate(e.date)} from this work item's time log?`)) return;
+                startTransition(async () => deleteWorkItemTimeEntry(clientId, e.id));
+              }}
+              className="p-1 text-navy-300 hover:text-brick-600 cursor-pointer"
+              aria-label={`Remove time entry from ${formatDate(e.date)}`}
+            >
+              <X size={13} />
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function WorkItemRow({
   clientId,
   item,
   defaultHourlyRate,
+  timeEntries = [],
+  today,
 }: {
   clientId: string;
   item: Invoice;
   defaultHourlyRate?: string | number | null;
+  /** This item's time log (only hourly items have one). */
+  timeEntries?: WorkItemTimeEntry[];
+  /** YYYY-MM-DD in the business's timezone — for "ready for N days" and the log-time date default. */
+  today: string;
 }) {
   const [editing, setEditing] = useState(false);
+  const [logging, setLogging] = useState(false);
+  const [showLog, setShowLog] = useState(false);
   const [, startTransition] = useTransition();
 
   if (editing) {
@@ -87,64 +194,98 @@ export function WorkItemRow({
 
   const summary = hoursSummary(item);
   const isBilled = item.status === "INVOICED" || item.status === "PAID";
+  const canLogTime = item.invoiceType === "HOURLY" && !isBilled;
   const estimatedAmount =
     item.invoiceType === "HOURLY" && !Number(item.hours) && item.estimatedHours && Number(item.hourlyRate)
       ? Number(item.estimatedHours) * Number(item.hourlyRate)
       : null;
+  const daysReady = item.status === "READY_TO_INVOICE" ? daysSince(item.statusChangedAt ?? item.createdAt, today) : null;
+  const readyTooLong = daysReady !== null && daysReady >= READY_TO_INVOICE_NUDGE_DAYS;
 
   return (
-    <div className="group flex flex-col gap-2 rounded-xl border border-navy-100 bg-white px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-medium text-navy-900">{item.label}</p>
-          <Badge tone={item.periodMonth !== null ? "gold" : item.invoiceType === "HOURLY" ? "slate" : "navy"}>
-            {/* Auto-created monthly entries for recurring clients read as a retainer, not a project. */}
-            {item.periodMonth !== null ? "Retainer" : item.invoiceType === "HOURLY" ? "Hourly" : "Project"}
-          </Badge>
+    <div className={cn("group rounded-xl border bg-white px-4 py-3", readyTooLong ? "border-burnt-300" : "border-navy-100")}>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium text-navy-900">{item.label}</p>
+            <Badge tone={item.periodMonth !== null ? "gold" : item.invoiceType === "HOURLY" ? "slate" : "navy"}>
+              {/* Auto-created monthly entries for recurring clients read as a retainer, not a project. */}
+              {item.periodMonth !== null ? "Retainer" : item.invoiceType === "HOURLY" ? "Hourly" : "Project"}
+            </Badge>
+            {daysReady !== null && (
+              <span className={cn("text-xs", readyTooLong ? "font-semibold text-burnt-600" : "text-navy-400")}>
+                {daysReady === 0 ? "Ready today" : `Ready for ${daysReady} ${daysReady === 1 ? "day" : "days"}`}
+                {readyTooLong && " — time to invoice"}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-navy-500">
+            {summary && <span className={cn(summary.over && "font-semibold text-brick-600")}>{summary.text}</span>}
+            {summary?.over && <span className="text-brick-600"> — over estimate</span>}
+            {item.timeEntryCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowLog((v) => !v)}
+                className="ml-1 inline-flex items-center gap-0.5 text-navy-400 underline-offset-2 hover:text-navy-700 hover:underline cursor-pointer"
+              >
+                · {item.timeEntryCount} time {item.timeEntryCount === 1 ? "entry" : "entries"}
+                <ChevronRight size={12} className={cn("transition-transform", showLog && "rotate-90")} />
+              </button>
+            )}
+            {isBilled && (
+              <span className="text-navy-400">
+                {summary && " · "}
+                Invoiced {item.invoicedDate ? formatDate(item.invoicedDate) : ""}
+                {item.invoiceRef && ` · ${item.invoiceRef}`}
+              </span>
+            )}
+          </p>
+          {item.description && <p className="mt-1 text-xs text-navy-400 line-clamp-2">{item.description}</p>}
         </div>
-        <p className="mt-1 text-xs text-navy-500">
-          {summary && <span className={cn(summary.over && "font-semibold text-brick-600")}>{summary.text}</span>}
-          {summary?.over && <span className="text-brick-600"> — over estimate</span>}
-          {isBilled && (
-            <span className="text-navy-400">
-              {summary && " · "}
-              Invoiced {item.invoicedDate ? formatDate(item.invoicedDate) : ""}
-              {item.invoiceRef && ` · ${item.invoiceRef}`}
-            </span>
+        <div className="flex items-center gap-3 shrink-0">
+          {canLogTime && !logging && (
+            <button
+              type="button"
+              onClick={() => setLogging(true)}
+              className="flex items-center gap-1 rounded-lg border border-navy-200 px-2.5 py-1 text-xs font-medium text-navy-600 hover:border-navy-400 hover:bg-navy-100/50 cursor-pointer"
+            >
+              <Clock size={13} /> Log time
+            </button>
           )}
-        </p>
-        {item.description && <p className="mt-1 text-xs text-navy-400 line-clamp-2">{item.description}</p>}
-      </div>
-      <div className="flex items-center gap-3 shrink-0">
-        <div className="text-right">
-          <p className="font-heading text-base text-navy-900 tabular-nums">{formatCurrency(item.amount)}</p>
-          {estimatedAmount !== null && (
-            <p className="text-[11px] text-navy-400 tabular-nums">est. {formatCurrency(estimatedAmount)}</p>
-          )}
+          <div className="text-right">
+            <p className="font-heading text-base text-navy-900 tabular-nums">{formatCurrency(item.amount)}</p>
+            {estimatedAmount !== null && (
+              <p className="text-[11px] text-navy-400 tabular-nums">est. {formatCurrency(estimatedAmount)}</p>
+            )}
+          </div>
+          <WorkItemStatusSelect clientId={clientId} item={item} />
+          <div className="flex items-center gap-0.5 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="p-1.5 text-navy-300 hover:text-navy-600 cursor-pointer"
+              aria-label="Edit work item"
+            >
+              <Pencil size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const note =
+                  item.timeEntryCount > 0 ? " Its logged time stays on the Hours & costs page as unbilled hours." : "";
+                if (!window.confirm(`Delete "${item.label}"? This can't be undone.${note}`)) return;
+                startTransition(async () => deleteInvoice(clientId, item.id));
+              }}
+              className="p-1.5 text-navy-300 hover:text-brick-600 cursor-pointer"
+              aria-label="Delete work item"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
         </div>
-        <WorkItemStatusSelect clientId={clientId} item={item} />
-        <div className="flex items-center gap-0.5 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="p-1.5 text-navy-300 hover:text-navy-600 cursor-pointer"
-            aria-label="Edit work item"
-          >
-            <Pencil size={14} />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!window.confirm(`Delete "${item.label}"? This can't be undone.`)) return;
-              startTransition(async () => deleteInvoice(clientId, item.id));
-            }}
-            className="p-1.5 text-navy-300 hover:text-brick-600 cursor-pointer"
-            aria-label="Delete work item"
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
       </div>
+      {logging && <LogTimeForm clientId={clientId} item={item} today={today} onDone={() => setLogging(false)} />}
+      {showLog && timeEntries.length > 0 && <TimeLogList clientId={clientId} entries={timeEntries} canEdit={!isBilled} />}
     </div>
   );
 }

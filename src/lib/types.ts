@@ -82,6 +82,10 @@ export interface Invoice {
   /** Optional reference to the invoice in the accounting software, e.g. "INV-1042". */
   invoiceRef: string | null;
   status: InvoiceStatus;
+  /** When `status` last changed (migration 056). Null for rows that predate it — fall back to createdAt. */
+  statusChangedAt: string | null;
+  /** Time entries logged against this work item (time_entries.invoice_id). Once > 0, an hourly item's billable hours come from its time log. */
+  timeEntryCount: number;
   invoicedDate: string | null;
   paidDate: string | null;
   periodMonth: number | null;
@@ -693,6 +697,16 @@ export const BILLED_INVOICE_STATUSES: InvoiceStatus[] = ["INVOICED", "PAID"];
 
 export function isBilledStatus(status: InvoiceStatus): boolean {
   return status === "INVOICED" || status === "PAID";
+}
+
+/** A work item sitting in Ready to invoice for at least this many days gets flagged (Billing page, dashboard, Daily Brief). */
+export const READY_TO_INVOICE_NUDGE_DAYS = 7;
+
+/** Whole days from `since` (a timestamp or date) to `today` (YYYY-MM-DD, already in the business's timezone). Never negative. */
+export function daysSince(since: string | Date, today: string): number {
+  const sinceDay = (typeof since === "string" ? new Date(since) : since).toISOString().slice(0, 10);
+  const ms = Date.parse(`${today}T00:00:00Z`) - Date.parse(`${sinceDay}T00:00:00Z`);
+  return Math.max(0, Math.round(ms / 86_400_000));
 }
 
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
