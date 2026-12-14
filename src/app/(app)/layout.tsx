@@ -91,7 +91,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {showWelcome && (
         <WelcomeModal ownerName={currentUser.business.ownerName} businessName={currentUser.business.name} />
       )}
-      <Sidebar role={role} hasPartnersAccess={hasPartnersAccess} isAdmin={isAdmin} businessName={businessName} />
+      <Sidebar role={role} hasPartnersAccess={hasPartnersAccess} isAdmin={isAdmin} />
       <div className="flex flex-1 flex-col min-w-0">
         <MobileTopBar role={role} hasPartnersAccess={hasPartnersAccess} isAdmin={isAdmin} businessName={businessName} />
         <main className="flex-1 px-4 py-6 sm:px-8 sm:py-10 pb-24 md:pb-10 max-w-6xl w-full mx-auto">

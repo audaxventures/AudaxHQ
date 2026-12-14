@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { SidebarNavList } from "@/components/nav/SidebarNavList";
-import { initials } from "@/lib/avatar";
 import { cn } from "@/lib/cn";
 import type { SessionRole } from "@/lib/types";
 
@@ -13,12 +13,10 @@ export function Sidebar({
   role,
   hasPartnersAccess,
   isAdmin,
-  businessName,
 }: {
   role: SessionRole;
   hasPartnersAccess?: boolean;
   isAdmin?: boolean;
-  businessName: string;
 }) {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -63,19 +61,25 @@ export function Sidebar({
       >
         {collapsed ? <ChevronRight size={11} /> : <ChevronLeft size={11} />}
       </button>
+      {/* Product branding only — the workspace's own logo already sits top right
+          of every page, so it isn't repeated here. Links home, like most apps' logos. */}
       <div className={cn("relative mb-6 border-b border-navy-800/60 pt-4 pb-5", collapsed ? "px-0" : "px-2")}>
-        {collapsed ? (
-          <div className="flex justify-center" title={businessName}>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-burnt-500/90 font-heading text-sm font-semibold text-cream-50">
-              {initials(businessName)}
-            </div>
-          </div>
-        ) : (
-          <>
-            <p className="font-heading text-2xl font-semibold text-cream-100 leading-tight truncate">{businessName}</p>
-            <p className="mt-1.5 text-xs italic text-burnt-400">Your business command centre</p>
-          </>
-        )}
+        <Link
+          href="/"
+          aria-label="Verclara — go to Dashboard"
+          title="Dashboard"
+          className={cn(
+            "flex items-center opacity-80 transition-opacity hover:opacity-100",
+            collapsed && "justify-center"
+          )}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset, sized by height */}
+          <img
+            src={collapsed ? "/favicon.png" : "/hqlogo.png"}
+            alt="Verclara"
+            className={collapsed ? "h-9 w-9" : "h-8 w-auto"}
+          />
+        </Link>
       </div>
       <SidebarNavList role={role} hasPartnersAccess={hasPartnersAccess} isAdmin={isAdmin} collapsed={collapsed} />
     </aside>
