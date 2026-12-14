@@ -42,10 +42,8 @@ export function ClientFilterBar({
   return (
     <div className="flex flex-wrap items-center gap-2 mb-6">
       <div className="flex flex-wrap gap-2">
-        <FilterPill href={buildHref(current, "status", undefined)} active={!status}>
-          All statuses
-        </FilterPill>
-        <FilterPill href={buildHref(current, "status", "ACTIVE")} active={status === "ACTIVE"}>
+        {/* Active is the default (no status param); "All" is opt-in. */}
+        <FilterPill href={buildHref(current, "status", undefined)} active={status === "ACTIVE"}>
           Active
         </FilterPill>
         <FilterPill href={buildHref(current, "status", "PAUSED")} active={status === "PAUSED"}>
@@ -53,6 +51,9 @@ export function ClientFilterBar({
         </FilterPill>
         <FilterPill href={buildHref(current, "status", "CHURNED")} active={status === "CHURNED"}>
           Archived
+        </FilterPill>
+        <FilterPill href={buildHref(current, "status", "ALL")} active={status === "ALL"}>
+          All statuses
         </FilterPill>
       </div>
       <span className="w-px h-5 bg-navy-200 mx-1 hidden sm:block" />
