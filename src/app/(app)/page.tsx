@@ -3,6 +3,7 @@ import { AlertTriangle, Flame } from "lucide-react";
 import { AvatarChip } from "@/components/ui/AvatarChip";
 import { Card } from "@/components/ui/Card";
 import { QuickActionsRow } from "@/components/dashboard/QuickActionsRow";
+import { BillableWorkPanel } from "@/components/dashboard/BillableWorkPanel";
 import { ClientsPanel } from "@/components/dashboard/ClientsPanel";
 import { PipelineSummaryCard } from "@/components/dashboard/PipelineSummaryCard";
 import { StatCard } from "@/components/dashboard/StatCard";
@@ -149,11 +150,20 @@ export default async function DashboardPage() {
         )}
 
         <DashboardItem className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <ClientsPanel
-            recurringClients={data.recurringClients}
-            projectClients={data.projectClients}
-            hideRate={!isOwner}
-          />
+          {/* Owners see their billable work here; billing is owner-only, so team members keep the Clients card. */}
+          {isOwner ? (
+            <BillableWorkPanel
+              items={data.billableWork}
+              today={data.today}
+              nudgeDays={user.business.readyToInvoiceNudgeDays}
+            />
+          ) : (
+            <ClientsPanel
+              recurringClients={data.recurringClients}
+              projectClients={data.projectClients}
+              hideRate={!isOwner}
+            />
+          )}
 
           <TodoSnapshotCard tasks={data.todoSnapshot} today={data.today} overdueTodoCount={data.overdueTodoCount} />
         </DashboardItem>

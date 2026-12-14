@@ -3,7 +3,14 @@ import { ensureRecurringInvoicesForAllActiveClients } from "@/lib/data/clients";
 import { listHotFollowUps, type HotFollowUp } from "@/lib/data/followups";
 import { getLeadPipelineSummary, type LeadPipelineSummary } from "@/lib/data/leads";
 import { getBusinessToday } from "@/lib/data/businesses";
-import { getBillingSummary, listStaleQuotes, listStaleReadyItems, type BillingSummary } from "@/lib/data/billing";
+import {
+  getBillingSummary,
+  listStaleQuotes,
+  listStaleReadyItems,
+  listWorkItems,
+  type BillingSummary,
+  type WorkItem,
+} from "@/lib/data/billing";
 import { QUOTE_FOLLOW_UP_DAYS, READY_TO_INVOICE_NUDGE_DAYS } from "@/lib/types";
 import type { Client, ClientType, Task, TaskOwner, TaskPriority, TaskStatus, TaskType } from "@/lib/types";
 
@@ -18,6 +25,8 @@ export interface DashboardData {
   recurringClients: Client[];
   /** Work waiting to be invoiced / still in progress — the dashboard's billing reminder card. Null for team members — client billing is hidden from them entirely. */
   billing: BillingSummary | null;
+  /** In-progress and Ready-to-invoice work items — the owner's "Billable work in progress" card. Empty for team members, who keep the Clients card instead. */
+  billableWork: WorkItem[];
   hotFollowUps: HotFollowUp[];
   attentionFlags: AttentionFlag[];
   /** Up to 8 open to-dos, sorted overdue-first, then by priority (high to low), then by soonest due date — the extra headroom past the 5 actually shown lets the card's "Overdue" toggle filter without a second round trip. */
@@ -92,6 +101,7 @@ export async function getDashboardData(
     openTodoCountRows,
     dueTodayCountRows,
     overdueTodoCountRows,
+    billableWork,
   ] = await Promise.all([
     sql`
       select * from clients
@@ -160,6 +170,7 @@ export async function getDashboardData(
         and assigned_to_team_member_id is not distinct from ${selfAssigneeId}::uuid
         and (${isOwner} or partner_id is null)
     `,
+    isOwner ? listWorkItems(businessId, ["NOT_INVOICED", "READY_TO_INVOICE"]) : Promise.resolve([] as WorkItem[]),
   ]);
 
   const activeClients = activeRows.map((r) => mapClient(r as Record<string, unknown>));
@@ -256,6 +267,7 @@ export async function getDashboardData(
     projectClients: projectClients.map(sanitizeClientRate),
     recurringClients: recurringClients.map(sanitizeClientRate),
     billing,
+    billableWork,
     hotFollowUps,
     attentionFlags,
     todoSnapshot,
