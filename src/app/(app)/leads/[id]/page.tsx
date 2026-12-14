@@ -8,6 +8,7 @@ import {
   StickyNote,
   BarChart3,
   DollarSign,
+  Target,
 } from "lucide-react";
 import { getLead, listLeads } from "@/lib/data/leads";
 import { listClients } from "@/lib/data/clients";
@@ -20,6 +21,7 @@ import { convertLeadToClient, setLeadColor } from "@/app/(app)/leads/actions";
 import { DeleteLeadButton } from "@/components/leads/DeleteLeadButton";
 import { ArchiveLeadButton } from "@/components/leads/ArchiveLeadButton";
 import { Card } from "@/components/ui/Card";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { PanelHeading } from "@/components/ui/PanelHeading";
 import { RecordSectionTabs, type SectionTab } from "@/components/ui/RecordSectionTabs";
 import { BackLink } from "@/components/ui/BackLink";
@@ -88,7 +90,66 @@ export default async function LeadDetailPage({
   const boundConvert = convertLeadToClient.bind(null, id);
   const owner = { type: "LEAD" as const, leadId: id };
 
+  // The record's own details — its own tab, so the section menu sits right under the header.
+  const detailsContent = (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="lg:col-span-2 space-y-6">
+        <Card className="p-6">
+          <PanelHeading icon={IdCard} tone="slate" title="Core information" />
+          <LeadForm
+            key={lead.updatedAt}
+            lead={lead}
+            workTypes={workTypes}
+            leadSources={leadSources}
+            teamMembers={allTeamMembers}
+            partners={partners}
+            submitLabel="Save changes"
+            variant="compact"
+          />
+        </Card>
+      </div>
+
+      <div className="space-y-6">
+        <Card className="p-6">
+          <PanelHeading icon={BarChart3} tone="slate" title="At a glance" />
+          <dl className="space-y-3 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-navy-500">Estimated value</dt>
+              <dd className="text-navy-800 font-medium">
+                {lead.estimatedValue ? formatCurrency(lead.estimatedValue) : "—"}
+              </dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-navy-500">Source</dt>
+              <dd className="text-navy-800 font-medium">
+                {lead.sourceName || lead.sourceOther ? lead.sourceOther || lead.sourceName : "—"}
+              </dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-navy-500">In pipeline since</dt>
+              <dd className="text-navy-800 font-medium">{formatDate(lead.createdAt)}</dd>
+            </div>
+          </dl>
+        </Card>
+
+        <EmailSection
+          contactEmail={lead.contactEmail}
+          contactName={lead.contactName}
+          companyName={lead.companyName}
+        />
+      </div>
+    </div>
+  );
+
   const leadSectionTabs: SectionTab[] = [
+    {
+      key: "details",
+      label: "Lead info",
+      icon: <IdCard size={15} />,
+      color: "navy",
+      count: 0,
+      content: detailsContent,
+    },
     {
       key: "follow-ups",
       label: "Tasks & Follow-ups",
@@ -190,16 +251,14 @@ export default async function LeadDetailPage({
           </Link>
         </SuccessBanner>
       )}
-      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-[0.15em] text-burnt-500 mb-2">
-            Lead
-          </p>
-          <h1 className="font-heading text-3xl sm:text-4xl font-medium text-navy-900 leading-tight">
-            {lead.companyName}
-          </h1>
-          {lead.contactName && <p className="mt-1 text-navy-500">{lead.contactName}</p>}
-          <div className="mt-3 flex items-center gap-2 flex-wrap">
+      <PageHeader
+        icon={Target}
+        tone="burnt"
+        eyebrow="Lead"
+        title={lead.companyName}
+        description={lead.contactName ?? undefined}
+        meta={
+          <div className="flex flex-wrap items-center gap-2">
             <EntityColorPicker color={lead.color} onSelect={setLeadColor.bind(null, id)} />
             <LeadStatusBadge status={lead.status} />
             {lead.archivedAt && <Badge tone="slate">Archived {formatDate(lead.archivedAt)}</Badge>}
@@ -207,81 +266,31 @@ export default async function LeadDetailPage({
               <Badge tone="burnt">{lead.workTypeOther || lead.workTypeName}</Badge>
             )}
             {lead.estimatedValue && (
-              <span className="text-sm text-navy-500">
-                Est. {formatCurrency(lead.estimatedValue)}
-              </span>
+              <span className="text-sm text-navy-600">Est. {formatCurrency(lead.estimatedValue)}</span>
             )}
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          {lead.status === "WON" && !lead.convertedClientId && (
-            <form action={boundConvert}>
-              <Button variant="primary" size="sm" type="submit">
-                Convert to client <ArrowRight size={15} />
-              </Button>
-            </form>
-          )}
-          {lead.convertedClientId && (
-            <LinkButton href={`/clients/${lead.convertedClientId}`} variant="secondary" size="sm">
-              View client <ArrowRight size={15} />
-            </LinkButton>
-          )}
-          {!lead.convertedClientId && <ArchiveLeadButton leadId={id} archived={Boolean(lead.archivedAt)} />}
-          <DeleteLeadButton leadId={id} companyName={lead.companyName} />
-        </div>
-      </div>
+        }
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {lead.status === "WON" && !lead.convertedClientId && (
+              <form action={boundConvert}>
+                <Button variant="primary" size="sm" type="submit">
+                  Convert to client <ArrowRight size={15} />
+                </Button>
+              </form>
+            )}
+            {lead.convertedClientId && (
+              <LinkButton href={`/clients/${lead.convertedClientId}`} variant="secondary" size="sm">
+                View client <ArrowRight size={15} />
+              </LinkButton>
+            )}
+            {!lead.convertedClientId && <ArchiveLeadButton leadId={id} archived={Boolean(lead.archivedAt)} />}
+            <DeleteLeadButton leadId={id} companyName={lead.companyName} />
+          </div>
+        }
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="p-6">
-            <PanelHeading icon={IdCard} tone="slate" title="Core information" />
-            <LeadForm
-              key={lead.updatedAt}
-              lead={lead}
-              workTypes={workTypes}
-              leadSources={leadSources}
-              teamMembers={allTeamMembers}
-              partners={partners}
-              submitLabel="Save changes"
-              variant="compact"
-            />
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card className="p-6">
-            <PanelHeading icon={BarChart3} tone="slate" title="At a glance" />
-            <dl className="space-y-3 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-navy-500">Estimated value</dt>
-                <dd className="text-navy-800 font-medium">
-                  {lead.estimatedValue ? formatCurrency(lead.estimatedValue) : "—"}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-navy-500">Source</dt>
-                <dd className="text-navy-800 font-medium">
-                  {lead.sourceName || lead.sourceOther ? lead.sourceOther || lead.sourceName : "—"}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-navy-500">In pipeline since</dt>
-                <dd className="text-navy-800 font-medium">{formatDate(lead.createdAt)}</dd>
-              </div>
-            </dl>
-          </Card>
-
-          <EmailSection
-            contactEmail={lead.contactEmail}
-            contactName={lead.contactName}
-            companyName={lead.companyName}
-          />
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <RecordSectionTabs storageKey="record-detail" tabs={leadSectionTabs} />
-      </div>
+      <RecordSectionTabs storageKey="record-detail" tabs={leadSectionTabs} />
     </div>
   );
 }

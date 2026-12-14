@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
-import { IdCard, CalendarClock, NotebookPen, FileText, DollarSign, Target, BarChart3, StickyNote } from "lucide-react";
+import { IdCard, CalendarClock, NotebookPen, FileText, DollarSign, Target, BarChart3, StickyNote, Handshake } from "lucide-react";
 import { getPartner } from "@/lib/data/partners";
 import { listTasks } from "@/lib/data/todos";
 import { getBusinessToday } from "@/lib/data/businesses";
 import { requireCurrentUser, senderFirstName } from "@/lib/currentUser";
 import { deletePartner, setPartnerColor } from "@/app/(app)/partners/actions";
 import { Card } from "@/components/ui/Card";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { PanelHeading } from "@/components/ui/PanelHeading";
 import { RecordSectionTabs, type SectionTab } from "@/components/ui/RecordSectionTabs";
 import { BackLink } from "@/components/ui/BackLink";
@@ -53,7 +54,55 @@ export default async function PartnerDetailPage({ params }: { params: Promise<{ 
     null
   );
 
+  // The record's own details — its own tab, so the section menu sits right under the header.
+  const detailsContent = (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="lg:col-span-2 space-y-6">
+        <Card className="p-6">
+          <PanelHeading icon={IdCard} tone="slate" title="Core information" />
+          <PartnerForm key={partner.updatedAt} partner={partner} submitLabel="Save changes" variant="compact" />
+        </Card>
+      </div>
+
+      <div className="space-y-6">
+        <Card className="p-6">
+          <PanelHeading icon={BarChart3} tone="slate" title="At a glance" />
+          <dl className="space-y-3 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-navy-500">Revenue generated</dt>
+              <dd className="font-heading text-base font-medium text-sage-700">
+                {formatCurrency(partner.revenueGenerated)}
+              </dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-navy-500">Referrals sent</dt>
+              <dd className="text-navy-800 font-medium">{partner.referredLeads.length}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-navy-500">Partner since</dt>
+              <dd className="text-navy-800 font-medium">{formatDate(partner.createdAt)}</dd>
+            </div>
+          </dl>
+        </Card>
+
+        <EmailSection
+          contactEmail={partner.contactEmail}
+          contactName={partner.contactName}
+          companyName={partner.companyName}
+        />
+      </div>
+    </div>
+  );
+
   const partnerSectionTabs: SectionTab[] = [
+    {
+      key: "details",
+      label: "Partner info",
+      icon: <IdCard size={15} />,
+      color: "navy",
+      count: 0,
+      content: detailsContent,
+    },
     {
       key: "referrals",
       label: "Referrals",
@@ -140,67 +189,28 @@ export default async function PartnerDetailPage({ params }: { params: Promise<{ 
   return (
     <div>
       <BackLink href="/partners" label="Back to partners" />
-      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-[0.15em] text-burnt-500 mb-2">Partner</p>
-          <h1 className="font-heading text-3xl sm:text-4xl font-medium text-navy-900 leading-tight">
-            {partner.companyName}
-          </h1>
-          {partner.contactName && <p className="mt-1 text-navy-500">{partner.contactName}</p>}
-          <div className="mt-3 flex items-center gap-2 flex-wrap">
+      <PageHeader
+        icon={Handshake}
+        tone="slate"
+        eyebrow="Partner"
+        title={partner.companyName}
+        description={partner.contactName ?? undefined}
+        meta={
+          <div className="flex flex-wrap items-center gap-2">
             <EntityColorPicker color={partner.color} onSelect={setPartnerColor.bind(null, id)} />
             <PartnerStatusSelect partnerId={id} status={partner.status} />
           </div>
-        </div>
-        <div className="flex items-center gap-2">
+        }
+        action={
           <form action={boundDeletePartner}>
             <Button variant="danger" size="sm" type="submit">
               Delete
             </Button>
           </form>
-        </div>
-      </div>
+        }
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="p-6">
-            <PanelHeading icon={IdCard} tone="slate" title="Core information" />
-            <PartnerForm key={partner.updatedAt} partner={partner} submitLabel="Save changes" variant="compact" />
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card className="p-6">
-            <PanelHeading icon={BarChart3} tone="slate" title="At a glance" />
-            <dl className="space-y-3 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-navy-500">Revenue generated</dt>
-                <dd className="font-heading text-base font-medium text-sage-700">
-                  {formatCurrency(partner.revenueGenerated)}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-navy-500">Referrals sent</dt>
-                <dd className="text-navy-800 font-medium">{partner.referredLeads.length}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-navy-500">Partner since</dt>
-                <dd className="text-navy-800 font-medium">{formatDate(partner.createdAt)}</dd>
-              </div>
-            </dl>
-          </Card>
-
-          <EmailSection
-            contactEmail={partner.contactEmail}
-            contactName={partner.contactName}
-            companyName={partner.companyName}
-          />
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <RecordSectionTabs storageKey="record-detail" tabs={partnerSectionTabs} />
-      </div>
+      <RecordSectionTabs storageKey="record-detail" tabs={partnerSectionTabs} />
     </div>
   );
 }
