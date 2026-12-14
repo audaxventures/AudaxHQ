@@ -63,10 +63,10 @@ export function MobileSidebarDrawer({
             href="/"
             onClick={onClose}
             aria-label="Verclara — go to Dashboard"
-            className="opacity-80 transition-opacity hover:opacity-100"
+            className="transition-[filter] brightness-110 hover:brightness-125"
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset, sized by height */}
-            <img src="/hqlogo.png" alt="Verclara" className="h-8 w-auto" />
+            <img src="/hqlogo.png" alt="Verclara" className="h-12 w-auto" />
           </Link>
           <button
             type="button"

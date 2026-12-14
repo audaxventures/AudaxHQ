@@ -69,7 +69,7 @@ export function Sidebar({
           aria-label="Verclara — go to Dashboard"
           title="Dashboard"
           className={cn(
-            "flex items-center opacity-80 transition-opacity hover:opacity-100",
+            "flex items-center transition-[filter] brightness-110 hover:brightness-125",
             collapsed && "justify-center"
           )}
         >
@@ -77,7 +77,7 @@ export function Sidebar({
           <img
             src={collapsed ? "/favicon.png" : "/hqlogo.png"}
             alt="Verclara"
-            className={collapsed ? "h-9 w-9" : "h-8 w-auto"}
+            className={collapsed ? "h-10 w-10" : "h-12 w-auto"}
           />
         </Link>
       </div>
